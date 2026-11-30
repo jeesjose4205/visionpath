@@ -25,10 +25,10 @@ import 'package:visionpath/widgets/sound_mode_button.dart';
 /// Deterministic stubs and builders for the depth pipeline. No camera, no
 /// platform channels: everything is injected and computed in pure Dart.
 DepthMap _flatMap(double value, {int cols = 24, int rows = 32}) => DepthMap(
-      cols: cols,
-      rows: rows,
-      cells: List<double>.filled(cols * rows, value),
-    );
+  cols: cols,
+  rows: rows,
+  cells: List<double>.filled(cols * rows, value),
+);
 
 DepthMap _boxMap(
   Rect box,
@@ -196,24 +196,29 @@ void main() {
   // GeometricDepthEngine
   // ------------------------------------------------------------------
 
-  test('geometric engine initializes ready and reports its confidence', () async {
-    final GeometricDepthEngine engine = GeometricDepthEngine();
-    expect(engine.status, DepthEngineStatus.idle);
-    await engine.initialize();
-    expect(engine.status, DepthEngineStatus.ready);
-    expect(engine.nominalConfidence, greaterThan(0.0));
-    expect(engine.nominalConfidence, lessThanOrEqualTo(0.5));
-  });
+  test(
+    'geometric engine initializes ready and reports its confidence',
+    () async {
+      final GeometricDepthEngine engine = GeometricDepthEngine();
+      expect(engine.status, DepthEngineStatus.idle);
+      await engine.initialize();
+      expect(engine.status, DepthEngineStatus.ready);
+      expect(engine.nominalConfidence, greaterThan(0.0));
+      expect(engine.nominalConfidence, lessThanOrEqualTo(0.5));
+    },
+  );
 
-  test('geometric engine map has the expected coarse grid dimensions', () async {
-    final GeometricDepthEngine engine = GeometricDepthEngine();
-    await engine.initialize();
-    final DepthMap map =
-        engine.inferDepth(_frame(fill: 128));
-    expect(map.cols, 24);
-    expect(map.rows, 32);
-    expect(map.length, 24 * 32);
-  });
+  test(
+    'geometric engine map has the expected coarse grid dimensions',
+    () async {
+      final GeometricDepthEngine engine = GeometricDepthEngine();
+      await engine.initialize();
+      final DepthMap map = engine.inferDepth(_frame(fill: 128));
+      expect(map.cols, 24);
+      expect(map.rows, 32);
+      expect(map.length, 24 * 32);
+    },
+  );
 
   test('geometric engine: rows above or at the horizon are far', () async {
     final GeometricDepthEngine engine = GeometricDepthEngine();
@@ -223,19 +228,21 @@ void main() {
     expect(map.valueAt(0.8, 0.30), 0.0);
   });
 
-  test('geometric engine: nearness grows monotonically towards the bottom',
-      () async {
-    final GeometricDepthEngine engine = GeometricDepthEngine();
-    await engine.initialize();
-    final DepthMap map = engine.inferDepth(_frame(fill: 128));
-    final double mid = map.valueAt(0.3, 0.55);
-    final double lower = map.valueAt(0.3, 0.80);
-    final double bottom = map.valueAt(0.3, 0.95);
-    expect(mid, greaterThan(0.0));
-    expect(lower, greaterThan(mid));
-    expect(bottom, greaterThan(lower));
-    expect(bottom, lessThanOrEqualTo(1.0));
-  });
+  test(
+    'geometric engine: nearness grows monotonically towards the bottom',
+    () async {
+      final GeometricDepthEngine engine = GeometricDepthEngine();
+      await engine.initialize();
+      final DepthMap map = engine.inferDepth(_frame(fill: 128));
+      final double mid = map.valueAt(0.3, 0.55);
+      final double lower = map.valueAt(0.3, 0.80);
+      final double bottom = map.valueAt(0.3, 0.95);
+      expect(mid, greaterThan(0.0));
+      expect(lower, greaterThan(mid));
+      expect(bottom, greaterThan(lower));
+      expect(bottom, lessThanOrEqualTo(1.0));
+    },
+  );
 
   test('geometric engine is deterministic for identical inputs', () async {
     final GeometricDepthEngine engine = GeometricDepthEngine();
@@ -251,50 +258,57 @@ void main() {
     final GeometricDepthEngine engine = GeometricDepthEngine();
     await engine.initialize();
     const Rect box = Rect.fromLTRB(0.40, 0.55, 0.60, 1.0);
-    final DepthMap map =
-        engine.inferDepth(_frame(fill: 128), objectBoxes: [box]);
+    final DepthMap map = engine.inferDepth(
+      _frame(fill: 128),
+      objectBoxes: [box],
+    );
     final double inside = map.valueAt(0.5, 0.85);
     final double outside = map.valueAt(0.03, 0.85);
     expect(inside, greaterThan(outside));
     expect(inside, greaterThanOrEqualTo(0.9));
   });
 
-  test('geometric engine: high-contrast texture raises cells (unknown cue)',
-      () async {
-    final GeometricDepthEngine engine = GeometricDepthEngine();
-    await engine.initialize();
-    // Column of dark pixels at the centre against an otherwise light frame.
-    final int w = 16;
-    final int h = 16;
-    final Uint8List bytes = Uint8List(w * h * 3);
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        final int v = (x == 7 || x == 8) ? 0 : 255;
-        bytes[(y * w + x) * 3] = v;
-        bytes[(y * w + x) * 3 + 1] = v;
-        bytes[(y * w + x) * 3 + 2] = v;
+  test(
+    'geometric engine: high-contrast texture raises cells (unknown cue)',
+    () async {
+      final GeometricDepthEngine engine = GeometricDepthEngine();
+      await engine.initialize();
+      // Column of dark pixels at the centre against an otherwise light frame.
+      final int w = 16;
+      final int h = 16;
+      final Uint8List bytes = Uint8List(w * h * 3);
+      for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+          final int v = (x == 7 || x == 8) ? 0 : 255;
+          bytes[(y * w + x) * 3] = v;
+          bytes[(y * w + x) * 3 + 1] = v;
+          bytes[(y * w + x) * 3 + 2] = v;
+        }
       }
-    }
-    final DepthMap map =
-        engine.inferDepth(RgbFrame(rgb: bytes, width: w, height: h));
-    final double onColumn = map.valueAt(0.5, 0.70);
-    final double offColumn = map.valueAt(0.03, 0.70);
-    expect(onColumn, greaterThan(0.45));
-    expect(offColumn, lessThan(0.4));
-    expect(onColumn, greaterThan(offColumn));
-  });
+      final DepthMap map = engine.inferDepth(
+        RgbFrame(rgb: bytes, width: w, height: h),
+      );
+      final double onColumn = map.valueAt(0.5, 0.70);
+      final double offColumn = map.valueAt(0.03, 0.70);
+      expect(onColumn, greaterThan(0.45));
+      expect(offColumn, lessThan(0.4));
+      expect(onColumn, greaterThan(offColumn));
+    },
+  );
 
   // ------------------------------------------------------------------
   // DepthMap sampling
   // ------------------------------------------------------------------
 
-  test('depth map nearest-neighbour sampling clamps out-of-range coords',
-      () async {
-    final DepthMap map = _flatMap(0.5);
-    expect(map.valueAt(-1.0, 0.5), 0.5);
-    expect(map.valueAt(0.5, -1.0), 0.5);
-    expect(map.valueAt(2.0, 2.0), 0.5);
-  });
+  test(
+    'depth map nearest-neighbour sampling clamps out-of-range coords',
+    () async {
+      final DepthMap map = _flatMap(0.5);
+      expect(map.valueAt(-1.0, 0.5), 0.5);
+      expect(map.valueAt(0.5, -1.0), 0.5);
+      expect(map.valueAt(2.0, 2.0), 0.5);
+    },
+  );
 
   test('depth map bilinear sampling averages between cells', () async {
     final List<double> cells = List<double>.filled(4 * 4, 0.0);
@@ -319,48 +333,49 @@ void main() {
       engine: _StubEngine(detail: 'x')..engineStatus = DepthEngineStatus.error,
     );
     expect(service.engineStatus, DepthEngineStatus.error);
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('chair', const Rect.fromLTRB(0.2, 0.3, 0.5, 0.9))],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('chair', const Rect.fromLTRB(0.2, 0.3, 0.5, 0.9)),
+    ]);
     expect(scene.usedFallback, isTrue);
     expect(scene.engineType, DepthEngineType.fallback);
     expect(scene.fallbackReason, isNotNull);
   });
 
-  test('analyzeScene falls back when depth analysis is disabled in settings',
-      () async {
-    await SettingsService.instance.setDepthAnalysisEnabled(false);
-    final DepthAnalysisService service = DepthAnalysisService();
-    await service.initialize(engine: _StubEngine());
-    expect(service.engineUsable, isFalse);
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', const Rect.fromLTRB(0.3, 0.2, 0.6, 0.8))],
-    );
-    expect(scene.usedFallback, isTrue);
-  });
+  test(
+    'analyzeScene falls back when depth analysis is disabled in settings',
+    () async {
+      await SettingsService.instance.setDepthAnalysisEnabled(false);
+      final DepthAnalysisService service = DepthAnalysisService();
+      await service.initialize(engine: _StubEngine());
+      expect(service.engineUsable, isFalse);
+      final DepthScene scene = await service.analyzeScene(_frame(), [
+        _object('person', const Rect.fromLTRB(0.3, 0.2, 0.6, 0.8)),
+      ]);
+      expect(scene.usedFallback, isTrue);
+    },
+  );
 
   test('analyzeScene falls back when the engine produces no map', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(engine: _StubEngine()..throwOnInfer = true);
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', const Rect.fromLTRB(0.3, 0.2, 0.6, 0.8))],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', const Rect.fromLTRB(0.3, 0.2, 0.6, 0.8)),
+    ]);
     expect(scene.usedFallback, isTrue);
   });
 
-  test('legacy analyze() still enriches objects with heuristic proximity',
-      () async {
-    final DepthAnalysisService service = DepthAnalysisService();
-    final List<DetectedObject> enriched = service.analyze([
-      _object('car', const Rect.fromLTRB(0.2, 0.2, 0.8, 0.9)),
-      _object('person', const Rect.fromLTRB(0.1, 0.1, 0.2, 0.2)),
-    ]);
-    expect(enriched[0].proximity, ProximityLevel.veryNear);
-    expect(enriched[1].proximity, ProximityLevel.far);
-  });
+  test(
+    'legacy analyze() still enriches objects with heuristic proximity',
+    () async {
+      final DepthAnalysisService service = DepthAnalysisService();
+      final List<DetectedObject> enriched = service.analyze([
+        _object('car', const Rect.fromLTRB(0.2, 0.2, 0.8, 0.9)),
+        _object('person', const Rect.fromLTRB(0.1, 0.1, 0.2, 0.2)),
+      ]);
+      expect(enriched[0].proximity, ProximityLevel.veryNear);
+      expect(enriched[1].proximity, ProximityLevel.far);
+    },
+  );
 
   // ------------------------------------------------------------------
   // DepthAnalysisService: object <-> depth association
@@ -370,22 +385,18 @@ void main() {
     final DepthAnalysisService service = DepthAnalysisService();
     final Rect box = const Rect.fromLTRB(0.4, 0.55, 0.6, 0.95);
     await service.initialize(
-      engine: _StubEngine(
-        resultMap: (frame, boxes) => _boxMap(box, 0.92),
-      ),
+      engine: _StubEngine(resultMap: (frame, boxes) => _boxMap(box, 0.92)),
     );
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', box)],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', box),
+    ]);
     expect(scene.usedFallback, isFalse);
     expect(scene.objectsWithDepth, hasLength(1));
     final DepthResult depth = scene.objectsWithDepth.first.depth;
     expect(depth.relativeDepth, greaterThan(0.8));
     expect(depth.proximity, ProximityLevel.veryNear);
-    // Metric calibration (enabled by default) attaches a meter estimate.
-    expect(depth.estimatedDistance, isNotNull);
-    expect(depth.estimatedDistance, greaterThan(0));
+    // A relative depth map does not validate a physical distance.
+    expect(depth.estimatedDistance, isNull);
     expect(depth.fromFallback, isFalse);
   });
 
@@ -393,14 +404,11 @@ void main() {
     final DepthAnalysisService service = DepthAnalysisService();
     final Rect box = const Rect.fromLTRB(0.4, 0.1, 0.6, 0.35);
     await service.initialize(
-      engine: _StubEngine(
-        resultMap: (frame, boxes) => _boxMap(box, 0.1),
-      ),
+      engine: _StubEngine(resultMap: (frame, boxes) => _boxMap(box, 0.1)),
     );
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', box)],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', box),
+    ]);
     expect(scene.objectsWithDepth.single.depth.proximity, ProximityLevel.far);
   });
 
@@ -416,10 +424,9 @@ void main() {
     await service.initialize(
       engine: _StubEngine(resultMap: (frame, boxes) => map),
     );
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', box)],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', box),
+    ]);
     final DepthResult depth = scene.objectsWithDepth.single.depth;
     expect(depth.relativeDepth, lessThan(0.34));
     expect(depth.proximity, ProximityLevel.far);
@@ -440,8 +447,9 @@ void main() {
     await high.initialize(
       engine: _StubEngine(resultMap: (f, b) => _boxMap(box, 0.8)),
     );
-    final DepthScene highScene =
-        await high.analyzeScene(_frame(), [_object('person', box)]);
+    final DepthScene highScene = await high.analyzeScene(_frame(), [
+      _object('person', box),
+    ]);
     expect(
       highScene.objectsWithDepth.single.depth.proximity,
       ProximityLevel.veryNear,
@@ -454,8 +462,9 @@ void main() {
     await low.initialize(
       engine: _StubEngine(resultMap: (f, b) => _boxMap(box, 0.8)),
     );
-    final DepthScene lowScene =
-        await low.analyzeScene(_frame(), [_object('person', box)]);
+    final DepthScene lowScene = await low.analyzeScene(_frame(), [
+      _object('person', box),
+    ]);
     expect(
       lowScene.objectsWithDepth.single.depth.proximity,
       ProximityLevel.near,
@@ -495,10 +504,7 @@ void main() {
     // One weaker frame is not enough to downgrade (hysteresis holds).
     frameValue = 0.6;
     final DepthScene f2 = await service.analyzeScene(_frame(), [obj]);
-    expect(
-      f2.objectsWithDepth.single.depth.proximity,
-      ProximityLevel.veryNear,
-    );
+    expect(f2.objectsWithDepth.single.depth.proximity, ProximityLevel.veryNear);
 
     // Two consecutive weaker frames downgrade.
     final DepthScene f3 = await service.analyzeScene(_frame(), [obj]);
@@ -525,37 +531,31 @@ void main() {
   test('a hot centre band blocks the centre region', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(
-      engine: _StubEngine(
-        resultMap: (f, b) => _flatMap(0.9),
-      ),
+      engine: _StubEngine(resultMap: (f, b) => _flatMap(0.9)),
     );
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', const Rect.fromLTRB(0.35, 0.3, 0.65, 1.0))],
-    );
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', const Rect.fromLTRB(0.35, 0.3, 0.65, 1.0)),
+    ]);
     expect(
       scene.regionOf(PathRegion.center).blockLevel,
       DepthBlockLevel.blocked,
     );
   });
 
-  test('blocked region without any object is a depth-only unknown obstacle',
-      () async {
+  test('a blocked prior does not synthesize an unknown obstacle', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     // Left band hot, nothing detected there.
     await service.initialize(
-      engine: _StubEngine(
-        resultMap: (f, b) => _flatMap(0.9),
-      ),
+      engine: _StubEngine(resultMap: (f, b) => _flatMap(0.9)),
     );
-    final DepthScene scene = await service.analyzeScene(
-      _frame(),
-      [_object('person', const Rect.fromLTRB(0.5, 0.3, 0.7, 0.9))],
+    final DepthScene scene = await service.analyzeScene(_frame(), [
+      _object('person', const Rect.fromLTRB(0.5, 0.3, 0.7, 0.9)),
+    ]);
+    expect(scene.unknownObstacleDetected, isFalse);
+    final bool hasUnknown = scene.enrichedObjects.any(
+      (o) => o.className == 'obstacle',
     );
-    expect(scene.unknownObstacleDetected, isTrue);
-    final bool hasUnknown = scene.enrichedObjects
-        .any((o) => o.className == 'obstacle');
-    expect(hasUnknown, isTrue);
+    expect(hasUnknown, isFalse);
   });
 
   // ------------------------------------------------------------------
@@ -564,8 +564,10 @@ void main() {
 
   test('all regions open -> CLEAR with full margins', () {
     final PathAnalysisService service = PathAnalysisService();
-    final PathRegionAssessment open =
-        _assessment(PathRegion.center, DepthBlockLevel.open);
+    final PathRegionAssessment open = _assessment(
+      PathRegion.center,
+      DepthBlockLevel.open,
+    );
     final DepthScene scene = _scene(
       left: _assessment(PathRegion.left, DepthBlockLevel.open),
       center: open,
@@ -587,7 +589,12 @@ void main() {
       proximity: ProximityLevel.veryNear,
     );
     final DepthScene scene = _scene(
-      left: _assessment(PathRegion.left, DepthBlockLevel.blocked, openRatio: 0.1, nearest: 0.9),
+      left: _assessment(
+        PathRegion.left,
+        DepthBlockLevel.blocked,
+        openRatio: 0.1,
+        nearest: 0.9,
+      ),
       center: _assessment(PathRegion.center, DepthBlockLevel.open),
       right: _assessment(PathRegion.right, DepthBlockLevel.open),
       enriched: [synth],
@@ -603,7 +610,12 @@ void main() {
     final PathAnalysisService service = PathAnalysisService();
     final DepthScene scene = _scene(
       left: _assessment(PathRegion.left, DepthBlockLevel.open),
-      center: _assessment(PathRegion.center, DepthBlockLevel.blocked, openRatio: 0.1, nearest: 0.9),
+      center: _assessment(
+        PathRegion.center,
+        DepthBlockLevel.blocked,
+        openRatio: 0.1,
+        nearest: 0.9,
+      ),
       right: _assessment(PathRegion.right, DepthBlockLevel.open),
       enriched: [
         _object(
@@ -624,7 +636,12 @@ void main() {
     final DepthScene scene = _scene(
       left: _assessment(PathRegion.left, DepthBlockLevel.open),
       center: _assessment(PathRegion.center, DepthBlockLevel.open),
-      right: _assessment(PathRegion.right, DepthBlockLevel.blocked, openRatio: 0.1, nearest: 0.9),
+      right: _assessment(
+        PathRegion.right,
+        DepthBlockLevel.blocked,
+        openRatio: 0.1,
+        nearest: 0.9,
+      ),
       enriched: [
         _object(
           'obstacle',
@@ -641,9 +658,19 @@ void main() {
   test('both lateral regions blocked -> OBSTACLE_CENTER, pathFullyBlocked', () {
     final PathAnalysisService service = PathAnalysisService();
     final DepthScene scene = _scene(
-      left: _assessment(PathRegion.left, DepthBlockLevel.blocked, openRatio: 0.1, nearest: 0.9),
+      left: _assessment(
+        PathRegion.left,
+        DepthBlockLevel.blocked,
+        openRatio: 0.1,
+        nearest: 0.9,
+      ),
       center: _assessment(PathRegion.center, DepthBlockLevel.open),
-      right: _assessment(PathRegion.right, DepthBlockLevel.blocked, openRatio: 0.1, nearest: 0.9),
+      right: _assessment(
+        PathRegion.right,
+        DepthBlockLevel.blocked,
+        openRatio: 0.1,
+        nearest: 0.9,
+      ),
       enriched: [
         _object(
           'obstacle',
@@ -710,7 +737,7 @@ void main() {
       [obj],
     );
     expect(nav.lastDecision, NavigationDecision.stop);
-    expect(nav.lastSpokenMessage, 'Stop. Obstacle very close.');
+    expect(nav.lastSpokenMessage, 'Stop. Possible obstacle directly ahead.');
   });
 
   test('navigation: very-near spanning blocker still yields STOP', () {
@@ -785,19 +812,18 @@ void main() {
   test('end-to-end: hot centre obstacle drives an obstacle result', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(
-      engine: _StubEngine(
-        resultMap: (f, b) => _flatMap(0.9),
-      ),
+      engine: _StubEngine(resultMap: (f, b) => _flatMap(0.9)),
     );
     final List<DetectedObject> detections = [
       _object('person', const Rect.fromLTRB(0.4, 0.2, 0.6, 0.9)),
     ];
-    final DepthScene scene =
-        await service.analyzeScene(_frame(), detections);
+    final DepthScene scene = await service.analyzeScene(_frame(), detections);
 
     final PathAnalysisService pathService = PathAnalysisService();
-    final PathAnalysisResult path =
-        pathService.analyzeWithDepth(scene.objectsWithDepth, scene);
+    final PathAnalysisResult path = pathService.analyzeWithDepth(
+      scene.objectsWithDepth,
+      scene,
+    );
     expect(path.analysis, PathAnalysis.obstacleCenter);
 
     final NavigationService nav = NavigationService();
@@ -832,45 +858,41 @@ void main() {
     expect(formatDistanceMeters(0), '0 m');
   });
 
-  test('every detected object gets its OWN calibrated distance', () async {
-    final DepthAnalysisService service = DepthAnalysisService();
-    await service.initialize(
-      engine: _StubEngine(
-        resultMap: (f, boxes) => _multiHotMap(boxes, [0.85, 0.60, 0.30]),
-      ),
-    );
-    final List<DetectedObject> detections = [
-      _object('chair', const Rect.fromLTRB(0.05, 0.55, 0.25, 0.95)),
-      _object('person', const Rect.fromLTRB(0.40, 0.35, 0.60, 0.80)),
-      _object('table', const Rect.fromLTRB(0.72, 0.50, 0.95, 0.90)),
-    ];
-    final DepthScene scene = await service.analyzeScene(_frame(), detections);
+  test(
+    'each detection retains its own relative depth without metres',
+    () async {
+      final DepthAnalysisService service = DepthAnalysisService();
+      await service.initialize(
+        engine: _StubEngine(
+          resultMap: (f, boxes) => _multiHotMap(boxes, [0.85, 0.60, 0.30]),
+        ),
+      );
+      final List<DetectedObject> detections = [
+        _object('chair', const Rect.fromLTRB(0.05, 0.55, 0.25, 0.95)),
+        _object('person', const Rect.fromLTRB(0.40, 0.35, 0.60, 0.80)),
+        _object('table', const Rect.fromLTRB(0.72, 0.50, 0.95, 0.90)),
+      ];
+      final DepthScene scene = await service.analyzeScene(_frame(), detections);
 
-    expect(scene.enrichedObjects.length, 3);
-    final Map<String, double> byName = {
-      for (final e in scene.enrichedObjects) e.className: e.distanceMeters!,
-    };
-    // Three distinct distances, all within a sane calibrated band.
-    expect(byName['chair'], isNotNull);
-    expect(byName['person'], isNotNull);
-    expect(byName['table'], isNotNull);
-    expect(byName['chair']!, lessThan(byName['table']!));
-    expect(byName.values.toSet().length, 3);
-    for (final e in scene.enrichedObjects) {
-      expect(e.distanceMeters, isNotNull);
-      expect(e.distanceConfidence, isNotNull);
-      expect(e.distanceValueText, endsWith('m'));
-      expect(e.distanceLabel, endsWith('m'));
-    }
-  });
+      expect(scene.enrichedObjects.length, 3);
+      final byName = {
+        for (final e in scene.objectsWithDepth)
+          e.object.className: e.depth.relativeDepth,
+      };
+      expect(byName['chair']!, greaterThan(byName['table']!));
+      expect(byName.values.toSet().length, 3);
+      for (final e in scene.enrichedObjects) {
+        expect(e.distanceMeters, isNull);
+        expect(e.distanceConfidence, isNull);
+        expect(e.distanceValueText, isNull);
+        expect(e.distanceLabel, isNull);
+      }
+    },
+  );
 
-  test('a close object still gets a distance when its box has no depth cells',
-      () async {
-    // A depth map full of NaN is what the pipeline effectively sees for a very
-    // close, thin box: the inner sampling region holds no usable cell, so the
-    // box-area fallback is used. That estimate must still be calibrated into
-    // meters instead of being dropped (which used to leave close objects with
-    // no distance at all).
+  test('a box without valid depth cells gets no physical distance', () async {
+    // Missing depth must not be converted into a metric estimate, even for a
+    // large detection box.
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(
       engine: _StubEngine(
@@ -881,33 +903,23 @@ void main() {
         ),
       ),
     );
-    // Big box = big footprint = very close.
     final List<DetectedObject> detections = [
       _object('bottle', const Rect.fromLTRB(0.30, 0.10, 0.70, 0.95)),
     ];
     final DepthScene scene = await service.analyzeScene(_frame(), detections);
 
-    final DetectedObject bottle = scene.enrichedObjects
-        .firstWhere((DetectedObject o) => o.className == 'bottle');
-    expect(bottle.distanceMeters, isNotNull);
-    expect(bottle.distanceMeters, greaterThan(0));
-    // Still a bounded, plausible estimate: never a fabricated huge number.
-    expect(bottle.distanceMeters,
-        lessThanOrEqualTo(DepthMetricCalibration.maxDistanceMeters));
-    // Marked as low trust, because it came from the coarse fallback.
-    expect(bottle.distanceConfidence, isNotNull);
-    expect(bottle.distanceConfidence!, lessThan(0.5));
+    final DetectedObject bottle = scene.enrichedObjects.firstWhere(
+      (DetectedObject o) => o.className == 'bottle',
+    );
+    expect(bottle.distanceMeters, isNull);
+    expect(bottle.distanceConfidence, isNull);
   });
 
-  test('objects at different horizontal positions keep independent meters',
-      () async {
+  test('objects at different horizontal positions keep independent relative values', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(
       engine: _StubEngine(
-        resultMap: (f, boxes) => _multiHotMap(
-          boxes,
-          [0.85, 0.85, 0.30],
-        ),
+        resultMap: (f, boxes) => _multiHotMap(boxes, [0.85, 0.85, 0.30]),
       ),
     );
     final List<DetectedObject> detections = [
@@ -916,18 +928,18 @@ void main() {
       _object('right', const Rect.fromLTRB(0.70, 0.55, 0.98, 0.95)),
     ];
     final DepthScene scene = await service.analyzeScene(_frame(), detections);
-    final Map<String, double> byName = {
-      for (final e in scene.enrichedObjects) e.className: e.distanceMeters!,
+    final byName = {
+      for (final e in scene.objectsWithDepth)
+        e.object.className: e.depth.relativeDepth,
     };
-    // The two near boxes (left + center) are closer than the far-right one.
     expect(byName['left'], isNotNull);
     expect(byName['center'], isNotNull);
     expect(byName['right'], isNotNull);
-    expect(byName['left']!, lessThan(byName['right']!));
-    expect(byName['center']!, lessThan(byName['right']!));
+    expect(byName['left']!, greaterThan(byName['right']!));
+    expect(byName['center']!, greaterThan(byName['right']!));
   });
 
-  test('moving object distance is temporally smoothed (EMA)', () async {
+  test('changing relative values never generate metric distances', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     double frameValue = 0.9;
     await service.initialize(
@@ -937,49 +949,49 @@ void main() {
       _object('person', const Rect.fromLTRB(0.4, 0.2, 0.6, 0.9)),
     ];
 
-    final DepthScene scene1 =
-        await service.analyzeScene(_frame(), detections);
-    final DetectedObject person1 =
-        scene1.enrichedObjects.firstWhere((o) => o.className == 'person');
-    final double first = person1.distanceMeters!;
-    expect(person1.distanceMeters,
-        scene1.objectsWithDepth.single.depth.estimatedDistance);
+    final DepthScene scene1 = await service.analyzeScene(_frame(), detections);
+    final DetectedObject person1 = scene1.enrichedObjects.firstWhere(
+      (o) => o.className == 'person',
+    );
+    expect(person1.distanceMeters, isNull);
+    expect(
+      scene1.objectsWithDepth.single.depth.relativeDepth,
+      closeTo(.9, .001),
+    );
 
     // Raw estimate moves to 0.7-nearness (farther) on frame 2.
     frameValue = 0.7;
     final DepthScene scene2 = await service.analyzeScene(_frame(), detections);
-    const DepthMetricCalibration cal = DepthMetricCalibration();
-    final double raw2 = cal.metersFromRelative(0.7)!;
-    final double expected = first + 0.35 * (raw2 - first);
-    expect(scene2.enrichedObjects.firstWhere((o) => o.className == 'person').distanceMeters,
-        closeTo(expected, 0.001));
-    // Frame 3 continues the glide, never jumping to the raw value.
+    expect(scene2.enrichedObjects.single.distanceMeters, isNull);
+    expect(
+      scene2.objectsWithDepth.single.depth.relativeDepth,
+      closeTo(.7, .001),
+    );
     frameValue = 0.55;
     final DepthScene scene3 = await service.analyzeScene(_frame(), detections);
-    final double expected3 =
-        expected + 0.35 * (cal.metersFromRelative(0.55)! - expected);
-    expect(scene3.enrichedObjects.firstWhere((o) => o.className == 'person').distanceMeters,
-        closeTo(expected3, 0.001));
+    expect(scene3.enrichedObjects.single.distanceMeters, isNull);
+    expect(
+      scene3.objectsWithDepth.single.depth.relativeDepth,
+      closeTo(.55, .001),
+    );
   });
 
-  test('low-confidence distance is labeled approximate', () async {
+  test('low-confidence relative depth is not labelled as metric', () async {
     final DepthAnalysisService service = DepthAnalysisService();
     await service.initialize(
-      engine: _StubEngine(
-        confidence: 0.2,
-        resultMap: (f, b) => _flatMap(0.85),
-      ),
+      engine: _StubEngine(confidence: 0.2, resultMap: (f, b) => _flatMap(0.85)),
     );
     final List<DetectedObject> detections = [
       _object('chair', const Rect.fromLTRB(0.35, 0.55, 0.65, 0.90)),
     ];
     final DepthScene scene = await service.analyzeScene(_frame(), detections);
-    final DetectedObject chair =
-        scene.enrichedObjects.firstWhere((o) => o.className == 'chair');
-    expect(chair.distanceMeters, isNotNull);
-    expect(chair.distanceConfidence, lessThan(0.35));
-    expect(chair.distanceLowConfidence, isTrue);
-    expect(chair.distanceLabel, startsWith('≈'));
+    final DetectedObject chair = scene.enrichedObjects.firstWhere(
+      (o) => o.className == 'chair',
+    );
+    expect(chair.distanceMeters, isNull);
+    expect(chair.distanceConfidence, isNull);
+    expect(chair.distanceLabel, isNull);
+    expect(scene.objectsWithDepth.single.depth.confidence, lessThan(.35));
   });
 
   test('metric distance disabled -> no meters on any object', () async {
@@ -992,8 +1004,9 @@ void main() {
       _object('chair', const Rect.fromLTRB(0.35, 0.55, 0.65, 0.90)),
     ];
     final DepthScene scene = await service.analyzeScene(_frame(), detections);
-    final DetectedObject chair =
-        scene.enrichedObjects.firstWhere((o) => o.className == 'chair');
+    final DetectedObject chair = scene.enrichedObjects.firstWhere(
+      (o) => o.className == 'chair',
+    );
     expect(chair.distanceMeters, isNull);
     expect(chair.distanceValueText, isNull);
     expect(chair.distanceLabel, isNull);
@@ -1009,13 +1022,13 @@ void main() {
       _object('chair', Rect.fromLTRB(0.5, 0.5, 0.5, 0.6)), // zero width
     ];
     final DepthScene scene = await service.analyzeScene(_frame(), detections);
-    final DetectedObject chair =
-        scene.enrichedObjects.firstWhere((o) => o.className == 'chair');
+    final DetectedObject chair = scene.enrichedObjects.firstWhere(
+      (o) => o.className == 'chair',
+    );
     expect(chair.distanceMeters, isNull);
   });
 
-  test('normalized depth mapping is independent of frame dimensions',
-      () async {
+  test('normalized depth mapping is independent of frame dimensions', () async {
     final GeometricDepthEngine engine = GeometricDepthEngine();
     await engine.initialize();
     final DepthMap tall = engine.inferDepth(_frame(width: 16, height: 32));
@@ -1048,8 +1061,10 @@ void main() {
 
   test('navigation voice without distance keeps the existing message', () {
     final NavigationService nav = NavigationService();
-    final DetectedObject chair =
-        _object('chair', const Rect.fromLTRB(0.0, 0.3, 0.3, 1.0));
+    final DetectedObject chair = _object(
+      'chair',
+      const Rect.fromLTRB(0.0, 0.3, 0.3, 1.0),
+    );
     nav.decide(
       PathAnalysisResult(
         analysis: PathAnalysis.obstacleLeft,
@@ -1060,13 +1075,15 @@ void main() {
       [chair],
     );
     expect(nav.lastDecision, NavigationDecision.right);
-    expect(nav.lastSpokenMessage, 'Chair detected to your left.');
+    expect(nav.lastSpokenMessage, "There's a chair to your left.");
   });
 
   test('STOP message names the primary blocker when known', () {
     final NavigationService nav = NavigationService();
-    final DetectedObject person =
-        _object('person', const Rect.fromLTRB(0.4, 0.2, 0.6, 0.8));
+    final DetectedObject person = _object(
+      'person',
+      const Rect.fromLTRB(0.4, 0.2, 0.6, 0.8),
+    );
     nav.decide(
       PathAnalysisResult(
         analysis: PathAnalysis.obstacleCenter,
@@ -1078,7 +1095,7 @@ void main() {
       [person],
     );
     expect(nav.lastDecision, NavigationDecision.stop);
-    expect(nav.lastSpokenMessage, 'Stop. Person very close.');
+    expect(nav.lastSpokenMessage, "Stop. There's a person directly ahead.");
   });
 
   test('depth blocker prefers a named object over the synthesized ghost', () {
@@ -1107,8 +1124,10 @@ void main() {
       unknownObstacleDetected: true,
     );
 
-    final PathAnalysisResult result =
-        PathAnalysisService().analyzeWithDepth(const [], scene);
+    final PathAnalysisResult result = PathAnalysisService().analyzeWithDepth(
+      const [],
+      scene,
+    );
     expect(result.analysis, PathAnalysis.obstacleCenter);
     expect(result.primaryBlocker?.className, 'chair');
   });
@@ -1146,8 +1165,7 @@ void main() {
       expect(s.vibrateMode, isFalse);
     });
 
-    test('quick-mute from a screen syncs ringer to muted; un-mute returns to sound',
-        () async {
+    test('quick-mute from a screen syncs ringer to muted; un-mute returns to sound', () async {
       final SettingsService s = SettingsService.instance;
       await s.setAlertMode(AlertMode.sound);
       s.setGlobalVoiceMuted(true);
@@ -1175,14 +1193,16 @@ void main() {
       expect(SettingsService.instance.globalVoiceMuted, isFalse);
     });
 
-    test('legacy globalVoiceMuted preference migrates to muted alert mode',
-        () async {
-      SharedPreferences.setMockInitialValues({
-        'setting.globalVoiceMuted': true,
-      });
-      await SettingsService.instance.load();
-      expect(SettingsService.instance.alertMode, AlertMode.muted);
-      expect(SettingsService.instance.globalVoiceMuted, isTrue);
-    });
+    test(
+      'legacy globalVoiceMuted preference migrates to muted alert mode',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'setting.globalVoiceMuted': true,
+        });
+        await SettingsService.instance.load();
+        expect(SettingsService.instance.alertMode, AlertMode.muted);
+        expect(SettingsService.instance.globalVoiceMuted, isTrue);
+      },
+    );
   });
 }

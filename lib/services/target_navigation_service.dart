@@ -64,7 +64,7 @@ class TargetNavigationService with ChangeNotifier {
   final DateTime Function() _clock;
 
   TargetNavigationService({DateTime Function()? clock})
-      : _clock = clock ?? DateTime.now;
+    : _clock = clock ?? DateTime.now;
 
   // ------------------------------------------------------------------
   // State
@@ -111,12 +111,12 @@ class TargetNavigationService with ChangeNotifier {
 
   /// Immutable snapshot for the status chip.
   TargetSearchState get state => TargetSearchState(
-        phase: _phase,
-        targetName: _targetName,
-        position: _position,
-        distanceMeters: _distanceMeters,
-        confirmed: _confirmed,
-      );
+    phase: _phase,
+    targetName: _targetName,
+    position: _position,
+    distanceMeters: _distanceMeters,
+    confirmed: _confirmed,
+  );
 
   /// True while a search is running (target requested, not yet reached).
   bool get isActive =>
@@ -154,7 +154,9 @@ class TargetNavigationService with ChangeNotifier {
   /// Utterances that end the current search.
   static final List<RegExp> _stopPatterns = <RegExp>[
     RegExp(r'\bstop\s+(?:searching|looking|seeking|target|finding)\b'),
-    RegExp(r'\bcancel\s+(?:the\s+)?(?:search|searching|target|look|navigation|guidance)\b'),
+    RegExp(
+      r'\bcancel\s+(?:the\s+)?(?:search|searching|target|look|navigation|guidance)\b',
+    ),
     RegExp(r'\bstop\s+(?:navigating|going|guiding)\b'),
     RegExp(r'\bnever\s?mind\b'),
     RegExp(r'\bforget\s+(?:it|that|the\s+\w+|about\s+it)\b'),
@@ -173,10 +175,39 @@ class TargetNavigationService with ChangeNotifier {
 
   /// Words that carry no object meaning and are stripped from the phrase.
   static const Set<String> _fillerWords = <String>{
-    'the', 'a', 'an', 'my', 'me', 'is', 'are', 'am', 'to', 'for', 'of', 'it',
-    'that', 'this', 'one', 'please', 'can', 'you', 'could', 'would', 'will',
-    'near', 'nearest', 'closest', 'some', 'any', 'over', 'there', 'here',
-    'just', 'now', 'then', 'and',
+    'the',
+    'a',
+    'an',
+    'my',
+    'me',
+    'is',
+    'are',
+    'am',
+    'to',
+    'for',
+    'of',
+    'it',
+    'that',
+    'this',
+    'one',
+    'please',
+    'can',
+    'you',
+    'could',
+    'would',
+    'will',
+    'near',
+    'nearest',
+    'closest',
+    'some',
+    'any',
+    'over',
+    'there',
+    'here',
+    'just',
+    'now',
+    'then',
+    'and',
   };
 
   /// Parse [utterance] into a target command. Never throws and never guesses:
@@ -235,6 +266,25 @@ class TargetNavigationService with ChangeNotifier {
   /// Handle a spoken or typed request. Returns true when the utterance was a
   /// target-navigation command (so the assistant must not also answer it).
   bool handleCommand(String utterance) {
+    final normalized = utterance
+        .toLowerCase()
+        .replaceAll(RegExp(r"[^a-z0-9 ]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (isActive &&
+        const {
+          'i found it',
+          'i have found it',
+          'i ve found it',
+          'found it',
+          'search complete',
+        }.contains(normalized)) {
+      final name = _targetName;
+      _reset();
+      _enqueue('Search complete for $name.');
+      _notify();
+      return true;
+    }
     final TargetCommand command = parseCommand(utterance);
     switch (command.kind) {
       case TargetCommandKind.none:
@@ -299,8 +349,10 @@ class TargetNavigationService with ChangeNotifier {
     _lastGuidanceAt = null;
 
     _enqueue('Searching for a $_targetName.');
-    print('TARGET_NAV_START: session=$_sessionId target=$_targetName '
-        'classes=$_targetClasses');
+    print(
+      'TARGET_NAV_START: session=$_sessionId target=$_targetName '
+      'classes=$_targetClasses',
+    );
     _notify();
   }
 
@@ -384,8 +436,10 @@ class TargetNavigationService with ChangeNotifier {
         _confirmed = true;
         _phase = TargetSearchPhase.tracking;
         _events.add(_foundMessage());
-        print('TARGET_NAV_FOUND: session=$_sessionId $_targetName '
-            'pos=$_position dist=$_distanceMeters');
+        print(
+          'TARGET_NAV_FOUND: session=$_sessionId $_targetName '
+          'pos=$_position dist=$_distanceMeters',
+        );
       } else if (_confirmed) {
         if (_isReached(best)) {
           _events.add('You have reached the $_targetName.');
@@ -407,9 +461,7 @@ class TargetNavigationService with ChangeNotifier {
           _phase = TargetSearchPhase.searching;
           _position = null;
           _distanceMeters = null;
-          _events.add(
-            "I can't see the $_targetName right now. Please turn slowly.",
-          );
+          _events.add("I can't see the $_targetName right now.");
           print('TARGET_NAV_LOST: session=$_sessionId $_targetName');
         }
       }
@@ -445,8 +497,9 @@ class TargetNavigationService with ChangeNotifier {
         .toList();
     if (matches.isEmpty) return null;
 
-    final List<DetectedObject> measured =
-        matches.where((o) => o.distanceMeters != null).toList();
+    final List<DetectedObject> measured = matches
+        .where((o) => o.distanceMeters != null)
+        .toList();
     if (measured.isNotEmpty) {
       measured.sort((a, b) => a.distanceMeters!.compareTo(b.distanceMeters!));
       return measured.first;
@@ -464,13 +517,10 @@ class TargetNavigationService with ChangeNotifier {
     return best;
   }
 
-  bool _isReached(DetectedObject target) {
-    final double? distance = target.distanceMeters;
-    if (distance != null && distance <= reachedDistanceMeters) return true;
-    // No metric estimate: the app's own proximity scale still says the object
-    // fills the view, which is the same "you are there" cue used elsewhere.
-    return target.proximity == ProximityLevel.veryNear;
-  }
+  // Box size and the geometric prior cannot confirm arrival.
+  // The detection model has no validated metric-distance provenance. A user
+  // can explicitly complete the search; proximity alone cannot confirm arrival.
+  bool _isReached(DetectedObject target) => false;
 
   /// First sighting of the target: "Chair detected, 4.2 meters to your left."
   /// A distance is always included when depth produced one, however close.
@@ -519,40 +569,12 @@ class TargetNavigationService with ChangeNotifier {
   /// One approach line, reusing the same direction wording the navigation
   /// service already speaks so a target and an obstacle read the same way:
   /// "Move slightly left. Chair is 2.8 meters to your left."
-  String _approachSentence(
-    DetectedObject target,
-    String where,
-    String spoken,
-  ) {
+  String _approachSentence(DetectedObject target, String where, String spoken) {
     final String target_clause = spoken.isEmpty
         ? '$_targetName is $where.'
         : '$_targetName is $spoken $where.';
 
-    // Very close: stop walking forward before anything else is said.
-    if (target.proximity == ProximityLevel.veryNear ||
-        (_distanceMeters != null &&
-            _distanceMeters! <= veryCloseDistanceMeters)) {
-      return spoken.isEmpty
-          ? '$_targetName is very close. Slow down.'
-          : '$target_clause Slow down.';
-    }
-
-    return '${_steerPhrase(target)} $target_clause';
-  }
-
-  /// The steering half of an approach line, taken from the target's own box
-  /// position rather than a second navigation engine.
-  static String _steerPhrase(DetectedObject target) {
-    final ObjectPosition position =
-        target.position ?? ObjectPosition.fromCenterX(target.centerX);
-    switch (position) {
-      case ObjectPosition.left:
-        return 'Move slightly left.';
-      case ObjectPosition.right:
-        return 'Move slightly right.';
-      case ObjectPosition.center:
-        return 'Continue straight.';
-    }
+    return target_clause;
   }
 
   /// True when [meters] differs from the last spoken distance by at least

@@ -1,109 +1,100 @@
-/// Lifecycle state of the navigation speech queue.
-enum SpeechState {
-  /// Nothing queued and nothing being spoken.
-  idle,
+/// Lifecycle state of the routine speech queue.
+enum SpeechState { idle, speaking, queued }
 
-  /// A sentence is being spoken right now.
-  speaking,
-
-  /// Nothing is speaking, but at least one sentence is waiting.
-  queued,
+class _SpeechItem {
+  const _SpeechItem(this.text, this.key, this.priority, this.expiresAt);
+  final String text, key;
+  final int priority;
+  final DateTime? expiresAt;
+  bool expired(DateTime now) => expiresAt != null && !now.isBefore(expiresAt!);
 }
 
-/// A strictly sequential, duplicate-free queue of complete sentences.
-///
-/// This is deliberately a plain Dart object with no Flutter/TTS dependency:
-/// it owns *what* is waiting and *in which order*, while the TTS service owns
-/// the audio. Keeping them apart makes the ordering and duplicate rules
-/// testable without a platform channel and keeps a camera frame from ever
-/// touching the audio layer directly.
-///
-/// Invariants:
-///   * a sentence appears at most once in the pending list,
-///   * the sentence currently being spoken is never also queued,
-///   * sentences leave the queue only via [takeNext] or [clear].
+/// Bounded, priority-ordered routine queue. Critical emergency interruption is
+/// owned by VoiceService; ordinary utterances finish before the next starts.
 class SpeechQueue {
-  final List<String> _pending = <String>[];
-  final Set<String> _queued = <String>{};
-  String? _active;
+  SpeechQueue({DateTime Function()? clock, this.maxPending = 16})
+    : _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
+  final int maxPending;
+  final List<_SpeechItem> _pending = [];
+  _SpeechItem? _active;
   bool _speaking = false;
-
-  /// Current state, derived so it can never disagree with the contents.
+  void _expire() => _pending.removeWhere((item) => item.expired(_clock()));
   SpeechState get state {
+    _expire();
     if (_speaking) return SpeechState.speaking;
-    if (_pending.isNotEmpty) return SpeechState.queued;
-    return SpeechState.idle;
+    return _pending.isNotEmpty ? SpeechState.queued : SpeechState.idle;
   }
 
-  /// True while a sentence is being spoken.
   bool get isSpeaking => _speaking;
+  bool get hasPending {
+    _expire();
+    return _pending.isNotEmpty;
+  }
 
-  /// True when at least one sentence is waiting for its turn.
-  bool get hasPending => _pending.isNotEmpty;
+  int get pendingCount {
+    _expire();
+    return _pending.length;
+  }
 
-  /// Number of sentences waiting.
-  int get pendingCount => _pending.length;
+  String? get activeSentence => _active?.text;
+  bool get activeExpired => _active?.expired(_clock()) ?? false;
+  List<String> get pending {
+    _expire();
+    return List.unmodifiable(_pending.map((item) => item.text));
+  }
 
-  /// The sentence currently being spoken, if any.
-  String? get activeSentence => _active;
-
-  /// Waiting sentences, oldest first (read-only snapshot).
-  List<String> get pending => List<String>.unmodifiable(_pending);
-
-  /// Add a complete [sentence] to the back of the queue.
-  ///
-  /// Returns true when it was actually queued. Returns false when the
-  /// sentence is blank, already waiting, or is the one currently being spoken
-  /// — duplicate protection, so an unchanged scene can never pile up.
-  bool add(String sentence) {
-    final String trimmed = sentence.trim();
-    if (trimmed.isEmpty) return false;
-    if (_queued.contains(trimmed)) return false;
-    if (_speaking && _active == trimmed) return false;
-    _pending.add(trimmed);
-    _queued.add(trimmed);
+  /// Semantic keys deduplicate equivalent wordings. Higher priorities go first;
+  /// equal-priority items retain FIFO order. Expired messages are never started.
+  bool add(
+    String sentence, {
+    String? semanticKey,
+    int priority = 0,
+    DateTime? expiresAt,
+  }) {
+    _expire();
+    final text = sentence.trim(), key = semanticKey ?? sentence.trim();
+    if (text.isEmpty ||
+        key.isEmpty ||
+        (expiresAt != null && !_clock().isBefore(expiresAt)))
+      return false;
+    if (_pending.any((item) => item.key == key) ||
+        (_speaking && _active?.key == key))
+      return false;
+    if (_pending.length >= maxPending) {
+      if (_pending.isEmpty || _pending.last.priority >= priority) return false;
+      _pending.removeLast();
+    }
+    final item = _SpeechItem(text, key, priority, expiresAt);
+    final index = _pending.indexWhere(
+      (existing) => existing.priority < priority,
+    );
+    if (index < 0) {
+      _pending.add(item);
+    } else {
+      _pending.insert(index, item);
+    }
     return true;
   }
 
-  /// Promote the next waiting sentence to "speaking".
-  ///
-  /// Returns null when the queue is empty. Call [finishCurrent] once the
-  /// utterance has actually finished.
   String? takeNext() {
+    _expire();
     if (_pending.isEmpty) return null;
-    final String sentence = _pending.removeAt(0);
-    _queued.remove(sentence);
-    _active = sentence;
+    _active = _pending.removeAt(0);
     _speaking = true;
-    return sentence;
+    return _active!.text;
   }
 
-  /// Mark the current utterance as finished (or as never having played).
   void finishCurrent() {
     _active = null;
     _speaking = false;
   }
 
-  /// Drop every waiting sentence and forget the current one.
-  ///
-  /// Used when something more important must be spoken now (a safety warning)
-  /// and when a run ends, so nothing stale is spoken later.
   void clear() {
     _pending.clear();
-    _queued.clear();
     _active = null;
     _speaking = false;
   }
 
-  /// Drop only the sentences that have not started yet, and leave the one
-  /// currently being spoken alone.
-  ///
-  /// This is what a press-and-hold needs: nothing new may start, but the
-  /// sentence already coming out of the speaker is allowed to finish. Reporting
-  /// the queue as idle here would tell a waiting microphone that the speaker is
-  /// free while it is still talking.
-  void clearPending() {
-    _pending.clear();
-    _queued.clear();
-  }
+  void clearPending() => _pending.clear();
 }

@@ -41,6 +41,47 @@ class InstructionManager {
   /// Escalations below this interval bypass the repeat cooldown.
   static const Duration escalationMinimumGap = Duration(milliseconds: 1200);
 
+  String? _lastHazardKey;
+  NavigationDecision? _lastHazardDecision;
+  DateTime? _lastHazardAt;
+  DateTime? _lastHazardSeenAt;
+
+  /// Decide from hazard state, not sentence variation or frame count.
+  bool shouldSpeakHazard(String key, NavigationDecision decision) {
+    final now = DateTime.now();
+    final changed = key != _lastHazardKey || decision != _lastHazardDecision;
+    final reminder =
+        decision == NavigationDecision.stop &&
+        _lastHazardAt != null &&
+        now.difference(_lastHazardAt!) >= const Duration(seconds: 30);
+    return changed || reminder;
+  }
+
+  void noteHazardSpoken(String key, NavigationDecision decision) {
+    lastSpokenDecision = decision;
+    _lastHazardKey = key;
+    _lastHazardDecision = decision;
+    _lastHazardAt = DateTime.now();
+    _lastHazardSeenAt = _lastHazardAt;
+  }
+
+  void observeHazard() => _lastHazardSeenAt = DateTime.now();
+
+  void expireUnseenHazard() {
+    if (_lastHazardSeenAt != null &&
+        DateTime.now().difference(_lastHazardSeenAt!) >
+            const Duration(seconds: 2)) {
+      clearHazard();
+    }
+  }
+
+  void clearHazard() {
+    _lastHazardKey = null;
+    _lastHazardDecision = null;
+    _lastHazardAt = null;
+    _lastHazardSeenAt = null;
+  }
+
   NavigationDecision? _lastDecision;
   DateTime? _lastSpokenAt;
 
@@ -58,7 +99,8 @@ class InstructionManager {
   List<String> lastSpokenSentences = const <String>[];
 
   /// Record the sentences actually delivered for the current announcement.
-  void noteSpoken(List<String> sentences) {
+  void noteSpoken(List<String> sentences, {NavigationDecision? decision}) {
+    if (decision != null) lastSpokenDecision = decision;
     lastSpokenSentences = List<String>.unmodifiable(sentences);
   }
 
@@ -67,21 +109,26 @@ class InstructionManager {
     final DateTime now = DateTime.now();
 
     final bool changed = decision != _lastDecision;
-    final bool escalated = changed &&
+    final bool escalated =
+        changed &&
         _lastDecision != null &&
         _priority(decision) > _priority(_lastDecision!);
 
     // An escalation is a safety message: it is spoken on a short gap so a new
     // hazard is never hidden behind the repeat cooldown.
     final Duration gate = escalated ? escalationMinimumGap : repeatCooldown;
-    final bool cooldownElapsed = _lastSpokenAt == null ||
-        now.difference(_lastSpokenAt!) >= gate;
+    final bool cooldownElapsed =
+        _lastSpokenAt == null || now.difference(_lastSpokenAt!) >= gate;
 
     // Repeat disabled means an unchanged decision never re-announces, no
     // matter how long ago it was last spoken.
-    final bool speak = changed ? cooldownElapsed : (repeatEnabled && cooldownElapsed);
+    final bool speak = changed
+        ? cooldownElapsed
+        : (repeatEnabled && cooldownElapsed);
 
-    print('INSTRUCTION_MANAGER: decision=${decision.label} changed=$changed escalated=$escalated cooldownElapsed=$cooldownElapsed repeatEnabled=$repeatEnabled => speak=$speak');
+    print(
+      'INSTRUCTION_MANAGER: decision=${decision.label} changed=$changed escalated=$escalated cooldownElapsed=$cooldownElapsed repeatEnabled=$repeatEnabled => speak=$speak',
+    );
 
     if (speak) {
       _lastDecision = decision;
@@ -122,6 +169,7 @@ class InstructionManager {
 
   /// Reset the manager (e.g., when navigation stops).
   void reset() {
+    clearHazard();
     _lastDecision = null;
     _lastSpokenAt = null;
     lastSpokenDecision = null;

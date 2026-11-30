@@ -10,7 +10,6 @@ import '../models/detected_object.dart';
 import '../models/proximity_level.dart';
 import '../models/rgb_frame.dart';
 import 'depth/depth_engine.dart';
-import 'depth/depth_metric_calibration.dart';
 import 'depth/geometric_depth_engine.dart';
 import 'settings_service.dart';
 
@@ -250,21 +249,8 @@ class DepthAnalysisService {
       );
     }
 
-    // Depth-only ("unknown") obstacles: blocked regions with no responsible
-    // detected object get a synthesized low-trust obstacle.
-    bool unknownObstacle = false;
-    for (final PathRegionAssessment assess in regions) {
-      if (assess.blockLevel == DepthBlockLevel.open) continue;
-      final bool responsible = enriched.any((e) =>
-          _regionForCenter(e.centerX) == assess.region &&
-          (e.proximity?.index ?? ProximityLevel.far.index) >=
-              ProximityLevel.near.index);
-      if (!responsible) {
-        unknownObstacle = true;
-        enriched.add(_synthesizeObstacle(assess.region, assess));
-        print('DEPTH_PATH: unknown depth-only obstacle in ${assess.region.name}');
-      }
-    }
+    // A geometric prior cannot establish an unclassified obstacle.
+    const bool unknownObstacle = false;
 
     final double overallConfidence = regions.isEmpty
         ? 0.0
@@ -531,69 +517,11 @@ class DepthAnalysisService {
   }
 
   // ------------------------------------------------------------------
-  // Unknown obstacle synthesis
-  // ------------------------------------------------------------------
-
-  DetectedObject _synthesizeObstacle(
-    PathRegion region,
-    PathRegionAssessment assess,
-  ) {
-    final Rect bounds = switch (region) {
-      PathRegion.left => const Rect.fromLTRB(0.02, 0.35, 0.31, 0.95),
-      PathRegion.center => const Rect.fromLTRB(0.36, 0.30, 0.64, 0.95),
-      PathRegion.right => const Rect.fromLTRB(0.69, 0.35, 0.98, 0.95),
-    };
-    final ProximityLevel proximity = assess.blockLevel == DepthBlockLevel.blocked
-        ? ProximityLevel.veryNear
-        : ProximityLevel.near;
-    final double confidence =
-        (assess.confidence * 0.8 + 0.15).clamp(0.2, 0.6);
-    final double? meters = _metersFor(assess.nearestDepth);
-    return DetectedObject(
-      className: 'obstacle',
-      confidence: confidence,
-      boundingBox: bounds,
-      proximity: proximity,
-      distanceMeters: meters,
-      distanceConfidence: meters == null ? null : confidence,
-    );
-  }
-
-  // ------------------------------------------------------------------
   // Metric distance (calibrated meters)
   // ------------------------------------------------------------------
 
-  /// Calibrated meters for one detection, or null when a distance cannot be
-  /// produced honestly.
-  ///
-  /// The box-area fallback ([DepthResult.fromFallback]) is a coarse but REAL
-  /// estimate: it is used when a box is too small to sample, or when its inner
-  /// region holds no usable depth cell — exactly the situation for a small,
-  /// very close object. It used to be discarded outright, which is why close
-  /// objects sometimes showed no distance at all. It is now kept (still
-  /// low-confidence, so the UI can present it as an estimate).
-  ///
-  /// A box with no footprint at all (zero width or height) still gets nothing:
-  /// there is no evidence to convert, and inventing one would be a fabrication.
-  double? _metersFrom(DetectedObject obj, DepthResult result) {
-    if (result.fromFallback && !_hasFootprint(obj.boundingBox)) return null;
-    return _metersFor(result.relativeDepth);
-  }
-
-  bool _hasFootprint(Rect box) => box.width > 0 && box.height > 0;
-
-  /// Convert a relative-depth value to calibrated meters using the enabled
-  /// metric calibration. Returns null when metric distance is disabled in
-  /// settings or the value is out of range — the object simply shows no
-  /// distance (never a fabricated number).
-  double? _metersFor(double relativeDepth) {
-    final SettingsService s = SettingsService.instance;
-    if (!s.metricDistanceEnabled) return null;
-    return DepthMetricCalibration(
-      cameraHeightMeters: s.cameraHeightMeters,
-      downwardPitchDegrees: s.cameraPitchDegrees,
-    ).metersFromRelative(relativeDepth);
-  }
+  // The geometric prior is not validated metric depth.
+  double? _metersFrom(DetectedObject obj, DepthResult result) => null;
 
   /// Temporal EMA on calibrated meters per object key so on-screen distances
   /// glide instead of jumping. A transient null frame keeps the previous
@@ -606,12 +534,6 @@ class DepthAnalysisService {
         : prev + _kDistanceSmoothing * (raw - prev);
     _smoothedDistanceMeters[key] = next;
     return next;
-  }
-
-  PathRegion _regionForCenter(double centerX) {
-    if (centerX < 1.0 / 3.0) return PathRegion.left;
-    if (centerX > 2.0 / 3.0) return PathRegion.right;
-    return PathRegion.center;
   }
 
   // ------------------------------------------------------------------

@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/detected_object.dart';
@@ -13,7 +15,16 @@ import '../models/app_settings.dart';
 import '../models/rgb_frame.dart';
 import '../services/camera_service.dart';
 import '../services/currency_command_parser.dart';
-import '../services/depth/depth_engine.dart';
+import '../services/depth/midas_worker.dart';
+import '../services/depth/depth_sampling.dart';
+import '../services/depth/relative_depth_memory.dart';
+import '../services/segmentation/segmentation_worker.dart';
+import '../services/segmentation/segmentation_analysis.dart';
+import '../services/environment/environmental_fusion.dart';
+import '../services/environment/scene_worker.dart';
+import '../services/environment/scene_memory.dart';
+import '../services/environment/environmental_language.dart';
+import '../services/environment/adaptive_model_schedule.dart';
 import '../services/depth_analysis_service.dart';
 import '../services/instruction_manager.dart';
 import '../services/navigation_service.dart';
@@ -52,7 +63,7 @@ enum _NavState {
   starting('Starting navigation...', 'Preparing camera and model'),
   cameraReady('Camera ready', 'Scanning for objects...'),
   analyzing('Analyzing path', 'Monitoring your surroundings'),
-  clear('Path appears clear', 'Continue forward'),
+  clear('Monitoring surroundings', 'No obstacle detected'),
   obstacle('Obstacle detected', 'Use the instruction below'),
   danger('Danger - slow down', 'Proceed with extreme caution'),
   stopped('Navigation stopped', 'Press START NAVIGATION');
@@ -115,8 +126,6 @@ class _NavigateScreenState extends State<NavigateScreen>
   // Frame sampling
   Timer? _inferenceTimer;
   bool _inferenceInProgress = false;
-  int _inferenceTicks = 0;
-  int _framesObserved = 0;
 
   // Guards late in-flight inferences that are still awaiting when the user
   // stops navigation: a finished blob must never flip the UI back into a
@@ -124,6 +133,9 @@ class _NavigateScreenState extends State<NavigateScreen>
   int _runGeneration = 0;
 
   CameraImage? _latestCameraImage;
+  DateTime? _latestFrameObservedAt;
+  int _latestFrameId = 0;
+  int _lastConsumedFrameId = -1;
 
   // Pipeline services (stateful pieces owned by this screen).
   final InstructionManager _instructionManager = InstructionManager();
@@ -132,11 +144,12 @@ class _NavigateScreenState extends State<NavigateScreen>
   // Target Object Navigation ("find a chair"). Fed from the same analysed
   // frames as the obstacle pipeline; it only decides what to say about the
   // target and never touches the camera or the model.
-  final TargetNavigationService _targetNavigation = TargetNavigationService.instance;
+  final TargetNavigationService _targetNavigation =
+      TargetNavigationService.instance;
 
-/// Last target session this screen spoke for; a change means a new command
-/// arrived and the routine queue must yield to it.
-int _lastTargetSessionId = 0;
+  /// Last target session this screen spoke for; a change means a new command
+  /// arrived and the routine queue must yield to it.
+  int _lastTargetSessionId = 0;
 
   /// Press-and-hold voice assistant. Owns the hold gesture, the microphone and
   /// the transcript; this screen only routes what was said. Tests may inject a
@@ -146,6 +159,7 @@ int _lastTargetSessionId = 0;
 
   /// True while the assistant is acting on the transcript a hold produced.
   bool _commandInFlight = false;
+  bool _descriptionsPaused = false;
 
   /// Guards the one-way transition into Currency Recognition so a repeated
   /// command cannot push two copies of the screen while the first is opening.
@@ -158,6 +172,26 @@ int _lastTargetSessionId = 0;
   // Depth analysis (relative, on-device). `_depthStatusText` drives the small
   // DEPTH chip over the preview; `_activeDepthScene` feeds the debug overlay.
   DepthAnalysisService? _depthService;
+  final MidasWorker _midas = MidasWorker();
+  final EnvironmentalFusion _environment = EnvironmentalFusion();
+  final AdaptiveModelSchedule _modelSchedule = AdaptiveModelSchedule();
+  final SceneWorker _sceneWorker = SceneWorker();
+  final SceneMemory _sceneMemory = SceneMemory();
+  List<String> _sceneLabels = const [];
+  bool _sceneReady = false;
+  bool _sceneBusy = false;
+  DateTime _lastSceneRequest = DateTime.fromMillisecondsSinceEpoch(0);
+  final SegmentationWorker _segmentation = SegmentationWorker();
+  bool _segmentationReady = false;
+  bool _segmentationBusy = false;
+  DateTime _lastSegmentation = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _segmentationObservedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  SegmentationSummary? _segmentationSummary;
+  final RelativeDepthMemory _relativeDepthMemory = RelativeDepthMemory();
+  bool _midasReady = false;
+  bool _midasBusy = false;
+  int? _lastDepthRotation;
+  DateTime _lastMidasRequest = DateTime.fromMillisecondsSinceEpoch(0);
   String _depthStatusText = 'DEPTH OFF';
   DepthScene? _activeDepthScene;
 
@@ -231,10 +265,10 @@ int _lastTargetSessionId = 0;
     // post-pop delay below is kept regardless, because it exists to let the
     // outgoing screen's TTS teardown finish, not to pace the animation.
     final bool reduceMotion = SettingsScope.of(context).reduceAnimations;
-    final Duration pushDuration =
-        reduceMotion ? Duration.zero : _kPushDuration;
-    final Duration reverseDuration =
-        reduceMotion ? Duration.zero : _kReverseDuration;
+    final Duration pushDuration = reduceMotion ? Duration.zero : _kPushDuration;
+    final Duration reverseDuration = reduceMotion
+        ? Duration.zero
+        : _kReverseDuration;
 
     _swipeNavLocked = true;
     await Navigator.of(context).push(
@@ -253,7 +287,9 @@ int _lastTargetSessionId = 0;
             child: child,
             builder: (context, child) {
               final t = Curves.easeInOutCubic.transform(animation.value);
-              final s = Curves.easeInOutCubic.transform(secondaryAnimation.value);
+              final s = Curves.easeInOutCubic.transform(
+                secondaryAnimation.value,
+              );
               // Covered route (t=1): slides out opposite to the incoming side.
               // Incoming route (s=0): slides in from the incoming side to rest.
               final dx = side * (1 - t - s);
@@ -284,8 +320,9 @@ int _lastTargetSessionId = 0;
     if (!_voiceService.enabled) return;
     // Give the greeting the floor briefly so live guidance can't cut it off
     // the instant the screen opens or is returned to.
-    _greetingGuardUntil =
-        DateTime.now().add(const Duration(milliseconds: 5000));
+    _greetingGuardUntil = DateTime.now().add(
+      const Duration(milliseconds: 5000),
+    );
     _voiceService.speak(
       'Navigation. Navigate safely with real-time obstacle detection '
       'and voice guidance.',
@@ -303,6 +340,8 @@ int _lastTargetSessionId = 0;
     _voiceCommand.addListener(_syncSceneVoiceSuppression);
     _initializeObjectDetection();
     _initializeDepthAnalysis();
+    _initializeSegmentation();
+    _initializeSceneModel();
     _introController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 460),
@@ -314,12 +353,17 @@ int _lastTargetSessionId = 0;
       // Pre-warm the camera controller so START NAVIGATION reveals a live
       // preview immediately instead of a frozen black rectangle while the
       // camera wakes up (~1-2s on a cold start).
-      unawaited(() async {
-        await Provider.of<CameraService>(context, listen: false).initializeController();
-        if (mounted && !Platform.environment.containsKey('FLUTTER_TEST')) {
-          unawaited(SpeechCaptureService.instance.prepare());
-        }
-      }());
+      unawaited(
+        Provider.of<CameraService>(
+          context,
+          listen: false,
+        ).initializeController(),
+      );
+      // Loading the offline recognizer does not open the microphone and need
+      // not wait for camera initialization to finish.
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+        unawaited(SpeechCaptureService.instance.prepare());
+      }
       _speakNavigationGreeting();
     });
   }
@@ -336,9 +380,11 @@ int _lastTargetSessionId = 0;
     // The hidden Google speech WebView (hosted at the bottom of the body)
     // must be bound to its loopback server once, or its recognizer never
     // becomes ready for a press-and-hold command.
-    unawaited(SpeechCaptureService.instance.webEngine.start().then((_) {
-      if (mounted) setState(() {});
-    }));
+    unawaited(
+      SpeechCaptureService.instance.webEngine.start().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
     // No wake-word or always-on listener here on purpose. Either would own a
     // second speech-recognition session and seize the microphone the instant a
     // hold ended, so the two engines would compete for the same audio.
@@ -377,8 +423,7 @@ int _lastTargetSessionId = 0;
     final Duration announcementCooldown = Duration(
       seconds: s.announcementCooldownSeconds,
     );
-    _instructionManager.repeatCooldown =
-        guidanceCooldown > announcementCooldown
+    _instructionManager.repeatCooldown = guidanceCooldown > announcementCooldown
         ? guidanceCooldown
         : announcementCooldown;
     _instructionManager.repeatEnabled = s.repeatInstruction;
@@ -391,9 +436,8 @@ int _lastTargetSessionId = 0;
   /// Status text for the DEPTH chip over the camera preview.
   String _depthStatusLabel(DepthAnalysisService depth) {
     if (!SettingsService.instance.depthAnalysisEnabled) return 'DEPTH OFF';
-    if (depth.engineStatus == DepthEngineStatus.ready) return 'DEPTH ACTIVE';
-    if (depth.engineStatus == DepthEngineStatus.loading) return 'DEPTH LOADING';
-    return 'DEPTH FALLBACK';
+    if (_midasReady) return 'DEPTH ACTIVE';
+    return 'DEPTH UNAVAILABLE';
   }
 
   /// Accent color for the DEPTH chip.
@@ -416,16 +460,22 @@ int _lastTargetSessionId = 0;
     _targetNavigation.removeListener(_onTargetNavigationChanged);
     _voiceCommand.removeListener(_syncSceneVoiceSuppression);
     // The screen that owns the voice channel goes away with its target.
-_targetNavigation.setPipelineActive(false);
-_targetNavigation.drainMessages();
+    _targetNavigation.setPipelineActive(false);
+    _targetNavigation.drainMessages();
     // The hold gesture must not outlive the screen, and neither may the
     // microphone it opened.
-_voiceCommand.dispose();
+    _voiceCommand.dispose();
     // Invalidate in-flight work before releasing anything, so a frame that
     // returns after the screen is gone cannot speak, vibrate, or revive the
     // pipeline. The PopScope above normally guarantees the route cannot be
     // disposed while a run is live; this is the backstop for any other removal.
     _runGeneration++;
+    _midas.dispose();
+    _segmentation.dispose();
+    _sceneWorker.dispose();
+    _sceneMemory.reset();
+    _environment.reset();
+    _relativeDepthMemory.reset();
     _inferenceTimer?.cancel();
     unawaited(_cameraService?.stopImageStream());
     _objectDetectionService?.stop();
@@ -465,7 +515,7 @@ _voiceCommand.dispose();
         // sentence is blank or already spoken, and there is deliberately no
         // fallback to speak() -- that path interrupts whatever is playing and
         // would reintroduce overlapping speech.
-        _voiceService.enqueueSpeech(message);
+        _voiceService.enqueueSpeech(message, priority: 30);
       }
     } else {
       _targetNavigation.drainMessages();
@@ -489,7 +539,10 @@ _voiceCommand.dispose();
   /// generic object sentences stay out of the way until it is reached or
   /// cancelled.
   bool get _sceneAnnouncementsSuppressed =>
-      _voiceCommand.isHolding || _commandInFlight || _targetNavigation.isActive;
+      _voiceCommand.isHolding ||
+      _commandInFlight ||
+      _targetNavigation.isActive ||
+      _descriptionsPaused;
 
   /// The one place the detected-object voice is switched off.
   ///
@@ -519,15 +572,18 @@ _voiceCommand.dispose();
   Future<void> _initializeObjectDetection() async {
     print('NAVIGATE_INIT_OBJECT_DETECTION_START');
 
-    _objectDetectionService =
-        Provider.of<ObjectDetectionService>(context, listen: false);
-    _navigationService =
-        Provider.of<NavigationService>(context, listen: false);
+    _objectDetectionService = Provider.of<ObjectDetectionService>(
+      context,
+      listen: false,
+    );
+    _navigationService = Provider.of<NavigationService>(context, listen: false);
     // Cached rather than looked up during teardown: dispose() must not touch
     // BuildContext, and stopNavigation() runs after async gaps.
     _cameraService = Provider.of<CameraService>(context, listen: false);
-    _depthAnalysisService =
-        Provider.of<DepthAnalysisService>(context, listen: false);
+    _depthAnalysisService = Provider.of<DepthAnalysisService>(
+      context,
+      listen: false,
+    );
     // A hold cannot have started yet, but the run's initial state still has to
     // be applied to the freshly resolved service.
     _syncSceneVoiceSuppression();
@@ -567,12 +623,47 @@ _voiceCommand.dispose();
     _depthService = Provider.of<DepthAnalysisService>(context, listen: false);
     if (_depthService == null) return;
 
-    final bool ok = await _depthService!.initialize();
+    // The neural interpreter initializes on its own isolate. Detection can
+    // continue while it loads; no geometric engine is presented as a model.
+    final bool ok = await _midas.initialize();
     print('NAVIGATE_INIT_DEPTH_COMPLETE: success=$ok');
     if (!mounted) return;
     setState(() {
-      _depthStatusText = _depthStatusLabel(_depthService!);
+      _midasReady = ok;
+      _depthStatusText = ok ? 'DEPTH ACTIVE' : 'DEPTH UNAVAILABLE';
     });
+  }
+
+  Future<void> _initializeSegmentation() async {
+    final ready = await _segmentation.initialize();
+    if (!mounted) return;
+    setState(() => _segmentationReady = ready);
+  }
+
+  Future<void> _initializeSceneModel() async {
+    bool ready = false;
+    try {
+      final labels = await rootBundle.loadString(
+        'assets/ml/places365_labels.txt',
+      );
+      _sceneLabels = labels
+          .trim()
+          .split('\n')
+          .map(
+            (line) => line
+                .trim()
+                .split(RegExp(r'\s+'))
+                .first
+                .substring(3)
+                .replaceAll('_', ' '),
+          )
+          .toList();
+      if (_sceneLabels.length == 365) ready = await _sceneWorker.initialize();
+    } catch (_) {
+      ready = false;
+    }
+    if (!mounted) return;
+    setState(() => _sceneReady = ready);
   }
 
   // ------------------------------------------------------------
@@ -620,15 +711,25 @@ _voiceCommand.dispose();
 
     setState(() => _navState = _NavState.starting);
     _runGeneration++;
+    _relativeDepthMemory.reset();
+    _environment.reset();
+    _sceneMemory.reset();
+    _modelSchedule.reset();
+    _descriptionsPaused = false;
+    _segmentationSummary = null;
 
     // 1. Ensure camera is initialized (single controller).
-    final CameraService cameraService =
-        Provider.of<CameraService>(context, listen: false);
+    final CameraService cameraService = Provider.of<CameraService>(
+      context,
+      listen: false,
+    );
 
     if (!cameraService.isInitialized) {
       final bool ok = await cameraService.initializeController();
       if (!ok || !mounted) {
-        _showError('Camera could not be started: ${cameraService.errorMessage}');
+        _showError(
+          'Camera could not be started: ${cameraService.errorMessage}',
+        );
         setState(() => _navState = _NavState.idle);
         return;
       }
@@ -653,8 +754,6 @@ _voiceCommand.dispose();
     // 3. Reset per-run pipeline state.
     _instructionManager.reset();
     _latestCameraImage = null;
-    _inferenceTicks = 0;
-    _framesObserved = 0;
     _inferenceInProgress = false;
     Provider.of<DepthAnalysisService>(context, listen: false).reset();
     // A new run starts from a clean scene: no pending announcement and no
@@ -662,8 +761,8 @@ _voiceCommand.dispose();
     _navigationService?.reset();
     // Nothing from a previous run may still be waiting to be spoken.
     _voiceService.clearSpeechQueue();
-// A target request only makes sense while frames are being analysed.
-_targetNavigation.setPipelineActive(true, runId: _runGeneration);
+    // A target request only makes sense while frames are being analysed.
+    _targetNavigation.setPipelineActive(true, runId: _runGeneration);
     // "Find a chair" has to work out loud, with no button: the microphone
     // reopens by itself for as long as this run lasts. The main screen also
     // listens for currency commands when idle; keep callbacks active.
@@ -690,7 +789,8 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
   void _onNavigateFrame(CameraImage image) {
     _latestCameraImage = image;
-    _framesObserved++;
+    _latestFrameObservedAt = DateTime.now();
+    _latestFrameId++;
   }
 
   // ------------------------------------------------------------
@@ -700,7 +800,9 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
   void _startInferenceLoop() {
     _inferenceTimer?.cancel();
 
-    _inferenceTimer = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+    _inferenceTimer = Timer.periodic(const Duration(milliseconds: 200), (
+      timer,
+    ) {
       if (_navState == _NavState.stopped ||
           _navState == _NavState.idle ||
           !mounted) {
@@ -714,12 +816,17 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
       }
 
       final CameraImage? image = _latestCameraImage;
-      if (image == null) {
+      final DateTime? observedAt = _latestFrameObservedAt;
+      final int frameId = _latestFrameId;
+      if (image == null ||
+          observedAt == null ||
+          frameId == _lastConsumedFrameId) {
         return;
       }
 
+      _lastConsumedFrameId = frameId;
       _inferenceInProgress = true;
-      _runInference(image).whenComplete(() {
+      _runInference(image, observedAt, frameId).whenComplete(() {
         _inferenceInProgress = false;
       });
     });
@@ -729,34 +836,52 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
   // INFERENCE PIPELINE
   // ------------------------------------------------------------
 
-  Future<void> _runInference(CameraImage image) async {
+  Future<void> _runInference(
+    CameraImage image,
+    DateTime frameObservedAt,
+    int frameId,
+  ) async {
     final ObjectDetectionService? ods = _objectDetectionService;
     final NavigationService? nav = _navigationService;
-    final CameraService cameraService =
-        Provider.of<CameraService>(context, listen: false);
+    final CameraService cameraService = Provider.of<CameraService>(
+      context,
+      listen: false,
+    );
 
     if (ods == null || nav == null || !mounted) return;
+
+    final rotation = cameraService.imageRotationQuarterTurns;
+    if (_lastDepthRotation != null && _lastDepthRotation != rotation) {
+      _relativeDepthMemory.reset();
+      _environment.reset();
+      _sceneMemory.reset();
+      _segmentationSummary = null;
+    }
+    _lastDepthRotation = rotation;
 
     // Capture the run this inference belongs to; results are dropped when
     // the user starts/stops navigation while the awaits are in flight.
     final int run = _runGeneration;
-    bool stale() => !mounted || run != _runGeneration ||
-        _navState == _NavState.stopped || _navState == _NavState.idle;
+    bool stale() =>
+        !mounted ||
+        run != _runGeneration ||
+        _navState == _NavState.stopped ||
+        _navState == _NavState.idle;
 
     // Transition CAMERA_READY -> ANALYZING on the first processed frame.
     if (_navState == _NavState.cameraReady) {
       setState(() => _navState = _NavState.analyzing);
     }
 
-    _inferenceTicks++;
-
     List<DetectedObject> detections;
+    final detectorWatch = Stopwatch()..start();
     try {
       // CameraImage -> YOLO predict -> DetectedObject
       detections = await ods.detectCameraImage(
         image,
         inputRotationQuarterTurns: cameraService.imageRotationQuarterTurns,
       );
+      _modelSchedule.observeDetector(detectorWatch.elapsed);
     } catch (e, stack) {
       print('NAVIGATE_INFERENCE_ERROR: $e');
       print('NAVIGATE_INFERENCE_STACK: $stack');
@@ -774,9 +899,254 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
     // Depth analysis: real relative-depth scene when the engine is usable,
     // otherwise the legacy box-area heuristic. Never blocks the stream.
-    final DepthAnalysisService depthService =
-        Provider.of<DepthAnalysisService>(context, listen: false);
+    final DepthAnalysisService depthService = Provider.of<DepthAnalysisService>(
+      context,
+      listen: false,
+    );
     final RgbFrame? frame = ods.lastRgbFrame;
+
+    if (frame != null &&
+        _sceneReady &&
+        !_sceneBusy &&
+        !_midasBusy &&
+        !_segmentationBusy &&
+        DateTime.now().difference(_lastSceneRequest) >=
+            _modelSchedule.sceneInterval) {
+      _sceneBusy = true;
+      final modelWatch = Stopwatch()..start();
+      _lastSceneRequest = DateTime.now();
+      unawaited(
+        _sceneWorker
+            .infer(frame)
+            .then((prediction) {
+              if (stale() ||
+                  cameraService.imageRotationQuarterTurns != rotation)
+                return;
+              if (prediction == null) {
+                _sceneReady = false;
+                _sceneMemory.reset();
+              } else {
+                final confirmed = _sceneMemory.update(
+                  prediction,
+                  _sceneLabels,
+                  frameObservedAt,
+                  DateTime.now(),
+                );
+                if (confirmed != null)
+                  debugPrint(
+                    'SCENE: ${confirmed.label} confidence=${confirmed.confidence}',
+                  );
+              }
+            })
+            .whenComplete(() {
+              _modelSchedule.observeOptional(modelWatch.elapsed);
+              _sceneBusy = false;
+            }),
+      );
+    }
+
+    if (frame != null &&
+        _midasReady &&
+        !_midasBusy &&
+        !_sceneBusy &&
+        !_segmentationBusy &&
+        (!_segmentationReady ||
+            DateTime.now().difference(_lastSegmentation) <
+                _modelSchedule.segmentationInterval) &&
+        SettingsService.instance.depthAnalysisEnabled &&
+        DateTime.now().difference(_lastMidasRequest) >=
+            _modelSchedule.depthInterval) {
+      _midasBusy = true;
+      final modelWatch = Stopwatch()..start();
+      _lastMidasRequest = DateTime.now();
+      final requestedAt = frameObservedAt;
+      final frameDetections = List<DetectedObject>.of(detections);
+      // This result belongs to this exact frame. Do not apply it to later
+      // detections or infer absolute distance from per-image normalization.
+      unawaited(
+        _midas
+            .infer(frame)
+            .then((map) {
+              if (!stale() && map == null) {
+                setState(() {
+                  _midasReady = false;
+                  _depthStatusText = 'DEPTH UNAVAILABLE';
+                });
+              } else if (!stale() &&
+                  map != null &&
+                  cameraService.imageRotationQuarterTurns == rotation &&
+                  DateTime.now().difference(requestedAt) <=
+                      const Duration(seconds: 2)) {
+                final observations = <ObjectDepthObservation>[];
+                final allowed = frameDetections
+                    .where(_allowObjectAnnouncement)
+                    .toList();
+                for (final object in allowed) {
+                  if (allowed
+                          .where((other) => other.className == object.className)
+                          .length !=
+                      1)
+                    continue;
+                  final observation = observeObjectDepth(
+                    map,
+                    object,
+                    requestedAt,
+                  );
+                  if (observation != null) observations.add(observation);
+                }
+                final urgent =
+                    nav.lastDecision == NavigationDecision.stop ||
+                    nav.lastDecision == NavigationDecision.slow;
+                if (!urgent &&
+                    !_voiceCommand.isActive &&
+                    !_descriptionsPaused &&
+                    !_targetNavigation.isActive &&
+                    !_voiceService.isSpeaking &&
+                    _voiceService.pendingSpeech.isEmpty &&
+                    _voiceGuidance &&
+                    _voiceService.canSpeak &&
+                    !SettingsService.instance.vibrateMode &&
+                    DateTime.now().isAfter(_greetingGuardUntil)) {
+                  final sentence = _relativeDepthMemory.update(
+                    observations,
+                    DateTime.now(),
+                  );
+                  if (sentence != null) _voiceService.enqueueSpeech(sentence);
+                } else {
+                  _relativeDepthMemory.reset();
+                }
+              }
+            })
+            .whenComplete(() {
+              _modelSchedule.observeOptional(modelWatch.elapsed);
+              _midasBusy = false;
+            }),
+      );
+    }
+
+    if (frame != null &&
+        _segmentationReady &&
+        !_segmentationBusy &&
+        !_sceneBusy &&
+        !_midasBusy &&
+        DateTime.now().difference(_lastSegmentation) >=
+            _modelSchedule.segmentationInterval) {
+      _segmentationBusy = true;
+      final modelWatch = Stopwatch()..start();
+      _lastSegmentation = DateTime.now();
+      final frameObjects = List<DetectedObject>.of(
+        detections.where(_allowObjectAnnouncement),
+      );
+      final stamp = FrameStamp(
+        session: run,
+        frame: frameId,
+        capturedAt: frameObservedAt,
+        rotation: rotation,
+        width: frame.width,
+        height: frame.height,
+      );
+      final detectionCompletedAt = DateTime.now();
+      unawaited(
+        _segmentation
+            .infer(frame)
+            .then((mask) async {
+              if (stale()) return;
+              if (mask == null) {
+                setState(() {
+                  _segmentationReady = false;
+                  _segmentationSummary = null;
+                });
+              } else if (cameraService.imageRotationQuarterTurns == rotation &&
+                  DateTime.now().difference(frameObservedAt) <=
+                      const Duration(seconds: 2)) {
+                final segmentationCompletedAt = DateTime.now();
+                final summary = await compute(analyzeSegmentationFrame, mask);
+                if (stale() ||
+                    cameraService.imageRotationQuarterTurns != rotation ||
+                    DateTime.now().difference(frameObservedAt) >
+                        const Duration(seconds: 2))
+                  return;
+                setState(() {
+                  _segmentationSummary = summary;
+                  _segmentationObservedAt = frameObservedAt;
+                });
+                debugPrint(
+                  'SEGMENTATION: possible passage pattern=${summary.possiblePassage}',
+                );
+                if (_midasReady &&
+                    !_midasBusy &&
+                    SettingsService.instance.depthAnalysisEnabled) {
+                  _midasBusy = true;
+                  try {
+                    final depth = await _midas.infer(frame);
+                    final now = DateTime.now();
+                    if (depth == null ||
+                        stale() ||
+                        cameraService.imageRotationQuarterTurns != rotation ||
+                        now.difference(frameObservedAt) >
+                            const Duration(seconds: 2))
+                      return;
+                    final state = _environment.fuse(
+                      detections: ModelResult(
+                        stamp,
+                        detectionCompletedAt,
+                        frameObjects,
+                      ),
+                      segmentation: ModelResult(
+                        stamp,
+                        segmentationCompletedAt,
+                        mask,
+                      ),
+                      depth: ModelResult(stamp, now, depth),
+                      summary: summary,
+                      now: now,
+                    );
+                    if (state == null) return;
+                    final event = _environment.nextEvent(state, now);
+                    final urgent =
+                        nav.lastDecision == NavigationDecision.stop ||
+                        nav.lastDecision == NavigationDecision.slow;
+                    if (event != null &&
+                        !urgent &&
+                        !_voiceCommand.isActive &&
+                        !_descriptionsPaused &&
+                        !_commandInFlight &&
+                        !_targetNavigation.isActive &&
+                        !_voiceService.isSpeaking &&
+                        _voiceService.pendingSpeech.isEmpty &&
+                        _voiceGuidance &&
+                        _voiceService.canSpeak &&
+                        !SettingsService.instance.vibrateMode &&
+                        DateTime.now().isAfter(_greetingGuardUntil) &&
+                        DateTime.now().isBefore(event.expiresAt)) {
+                      if (_voiceService.enqueueSpeech(
+                        event.sentence,
+                        semanticKey: event.semanticKey,
+                        priority: 10,
+                        expiresAt: event.expiresAt,
+                      ))
+                        _environment.markAnnounced(event);
+                    }
+                  } finally {
+                    _midasBusy = false;
+                  }
+                }
+              }
+            })
+            .catchError((Object error) {
+              if (!stale()) {
+                setState(() {
+                  _segmentationReady = false;
+                  _segmentationSummary = null;
+                });
+              }
+            })
+            .whenComplete(() {
+              _modelSchedule.observeOptional(modelWatch.elapsed);
+              _segmentationBusy = false;
+            }),
+      );
+    }
 
     PathAnalysisResult path;
     DepthScene? scene;
@@ -784,14 +1154,21 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
       scene = await depthService.analyzeScene(frame, detections);
       detections = scene.enrichedObjects;
 
-      final PathAnalysisService pathService =
-          Provider.of<PathAnalysisService>(context, listen: false);
-      path = pathService.analyzeWithDepth(scene.objectsWithDepth, scene);
+      final PathAnalysisService pathService = Provider.of<PathAnalysisService>(
+        context,
+        listen: false,
+      );
+      // The geometric prior cannot establish free space.
+      path = pathService.analyze(
+        detections.where((o) => o.className != 'obstacle').toList(),
+      );
     } else {
       detections = depthService.analyze(detections);
 
-      final PathAnalysisService pathService =
-          Provider.of<PathAnalysisService>(context, listen: false);
+      final PathAnalysisService pathService = Provider.of<PathAnalysisService>(
+        context,
+        listen: false,
+      );
       path = pathService.analyze(detections);
     }
 
@@ -810,16 +1187,26 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
     // Routine guidance is driven by scene change alone: the same unchanged
     // scene is announced once and then stays silent. Safety decisions keep the
     // existing cooldown so a hazard is still re-stated periodically.
-    final bool cooldownSpoken = _instructionManager.shouldSpeak(decision);
     final bool sceneChanged = nav.announcementChanged;
-    final bool urgent = decision == NavigationDecision.stop ||
+    final bool urgent =
+        decision == NavigationDecision.stop ||
         decision == NavigationDecision.slow;
-    final bool speak = urgent ? cooldownSpoken : sceneChanged;
-    final bool greetingActive =
-        DateTime.now().isBefore(_greetingGuardUntil);
+    final blocker = nav.spokenBlocker;
+    final hazardKey = blocker == null
+        ? 'unknown'
+        : '${blocker.className.toLowerCase()}|${blocker.horizontalPosition}';
+    if (urgent) {
+      _instructionManager.observeHazard();
+    } else {
+      _instructionManager.expireUnseenHazard();
+    }
+    final bool speak = urgent
+        ? _instructionManager.shouldSpeakHazard(hazardKey, decision)
+        : sceneChanged;
+    final bool greetingActive = DateTime.now().isBefore(_greetingGuardUntil);
     if (speak &&
         !greetingActive &&
-        _allowAnnouncement(decision, path.primaryBlocker) &&
+        _allowAnnouncement(decision, nav.spokenBlocker) &&
         !stale()) {
       if (SettingsService.instance.vibrateMode) {
         // Ringer in vibrate mode: haptics replace the spoken guidance.
@@ -829,16 +1216,29 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
         if (urgent) {
           // A safety warning must not wait behind a queued scene sentence.
           _instructionManager.noteSpoken(<String>[nav.lastSpokenMessage]);
-          _voiceService.speak(nav.lastSpokenMessage);
+          _instructionManager.noteHazardSpoken(hazardKey, decision);
+          if (decision == NavigationDecision.stop) {
+            _voiceService.speak(nav.lastSpokenMessage);
+          } else {
+            _voiceService.enqueueSpeech(
+              nav.lastSpokenMessage,
+              semanticKey: 'hazard:$hazardKey',
+              priority: 20,
+              expiresAt: DateTime.now().add(const Duration(seconds: 3)),
+            );
+          }
           nav.commitAnnouncement();
         } else {
           // Each object becomes its own queued sentence. The queue plays them
           // one at a time, so nothing is cut off and an unchanged scene cannot
           // pile up duplicates.
           final List<String> sentences = nav.pendingSentences;
-          _instructionManager.noteSpoken(sentences);
+          _instructionManager.noteSpoken(sentences, decision: decision);
           for (final String sentence in sentences) {
-            _voiceService.enqueueSpeech(sentence);
+            _voiceService.enqueueSpeech(
+              sentence,
+              expiresAt: DateTime.now().add(const Duration(seconds: 3)),
+            );
           }
           nav.commitAnnouncement();
         }
@@ -859,7 +1259,6 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
     if (!mounted || stale()) return;
 
     setState(() {
-      _inferenceTicks++;
       _navState = _mapDecisionToState(decision);
       _updateDetectionFields(detections);
       _activeDepthScene = scene;
@@ -883,7 +1282,10 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
   /// Whether a navigation message for [blocker] should be spoken, honoring
   /// the Detection category toggles and close-obstacle warnings setting.
-  bool _allowAnnouncement(NavigationDecision decision, DetectedObject? blocker) {
+  bool _allowAnnouncement(
+    NavigationDecision decision,
+    DetectedObject? blocker,
+  ) {
     final s = SettingsService.instance;
     if ((decision == NavigationDecision.stop ||
             decision == NavigationDecision.slow) &&
@@ -988,12 +1390,15 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
     final StringBuffer sb = StringBuffer();
     for (final d in detections) {
-      sb.write('${d.displayName} ${d.horizontalPosition} ${(d.confidence * 100).toInt()}%');
+      sb.write(
+        '${d.displayName} ${d.horizontalPosition} ${(d.confidence * 100).toInt()}%',
+      );
       if (d.proximity != null) sb.write(' ${d.proximity!.label}');
       sb.write(' | ');
     }
     _detectionStatus = sb.toString().replaceFirst(RegExp(r' \| $'), '');
-    _detectedObject = '${detections.length} object${detections.length > 1 ? 's' : ''} detected';
+    _detectedObject =
+        '${detections.length} object${detections.length > 1 ? 's' : ''} detected';
   }
 
   // ------------------------------------------------------------
@@ -1027,6 +1432,10 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
     // any await, so it cannot re-enable the pipeline, speak, or overwrite the
     // stopped state once it finally returns.
     _runGeneration++;
+    _relativeDepthMemory.reset();
+    _environment.reset();
+    _sceneMemory.reset();
+    _segmentationSummary = null;
     _inferenceTimer?.cancel();
 
     _instructionManager.reset();
@@ -1123,70 +1532,72 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
         },
 
         child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFD),
-        body: _buildVoiceActivationArea(
-          SafeArea(
-            child: Column(
-            children: [
-              _buildHeader(compact),
+          backgroundColor: const Color(0xFFF8FAFD),
+          body: _buildVoiceActivationArea(
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(compact),
 
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 14 : 18,
-                    8,
-                    compact ? 14 : 18,
-                    compact ? 10 : 16,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        flex: 6,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              _buildCameraPreview(),
-                              if (_showIntroCard)
-                                _IntroTitleCard(animation: _introController),
-                              if (_targetNavigation.isActive)
-                                Positioned(
-                                  top: 0,
-                                  left: 0,
-                                  right: 0,
-                                  child: TargetStatusChip(
-                                    state: _targetNavigation.state,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 14 : 18,
+                        8,
+                        compact ? 14 : 18,
+                        compact ? 10 : 16,
                       ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(22),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  _buildCameraPreview(),
+                                  if (_showIntroCard)
+                                    _IntroTitleCard(
+                                      animation: _introController,
+                                    ),
+                                  if (_targetNavigation.isActive)
+                                    Positioned(
+                                      top: 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: TargetStatusChip(
+                                        state: _targetNavigation.state,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildStatusCard(compact),
+                          _buildStatusCard(compact),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildInstructionCard(compact),
+                          _buildInstructionCard(compact),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildBottomControls(compact),
-                    ],
+                          _buildBottomControls(compact),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  _speechWebViewHost(),
+                ],
               ),
-              _speechWebViewHost(),
-              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   // ------------------------------------------------------------
@@ -1205,9 +1616,7 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
         children: <Widget>[
           navigation,
           // Above everything, transparent, purely decorative.
-          Positioned.fill(
-            child: VoiceSearchOverlay(controller: _voiceCommand),
-          ),
+          Positioned.fill(child: VoiceSearchOverlay(controller: _voiceCommand)),
         ],
       ),
     );
@@ -1234,6 +1643,32 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
         return;
       }
       if (_targetNavigation.handleCommand(transcript)) return;
+      final normalizedCommand = transcript.trim().toLowerCase();
+      if (normalizedCommand == 'stop describing' ||
+          normalizedCommand == 'pause descriptions') {
+        _descriptionsPaused = true;
+        _voiceService.clearSpeechQueue();
+        _voiceService.enqueueSpeech(
+          'Descriptions paused. Warnings remain on.',
+          priority: 20,
+        );
+        return;
+      }
+      if (normalizedCommand == 'resume navigation' ||
+          normalizedCommand == 'resume descriptions') {
+        _descriptionsPaused = false;
+        _voiceService.enqueueSpeech('Descriptions resumed.', priority: 20);
+        return;
+      }
+      final environmentalAnswer = answerEnvironmentalCommand(
+        transcript,
+        _environment.latest,
+        DateTime.now(),
+      );
+      if (environmentalAnswer != null) {
+        _voiceService.enqueueSpeech(environmentalAnswer, priority: 20);
+        return;
+      }
       // Not a device command. "Stop." / "shut up." only mean "be quiet" when no
       // target search is running; while one is active they belong to the target
       // navigator above, so they never cancel a search by accident.
@@ -1255,8 +1690,12 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
         // suppressed, and replaying that would say something the user never
         // heard.
         if (_instructionManager.repeatLast() && _voiceGuidance) {
-          for (final String sentence in _instructionManager.lastSpokenSentences) {
-            _voiceService.enqueueSpeech(sentence);
+          for (final String sentence
+              in _instructionManager.lastSpokenSentences) {
+            _voiceService.enqueueSpeech(
+              sentence,
+              expiresAt: DateTime.now().add(const Duration(seconds: 3)),
+            );
           }
         } else {
           _voiceService.enqueueSpeech('Repeat is turned off in Settings.');
@@ -1282,10 +1721,9 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
   /// Speak the reason the hold produced nothing usable.
   void _onVoiceCommandFailure(VoiceCommandFailure failure) {
-    final String message =
-        VoiceCommandController.isPermissionProblem(failure)
-            ? VoiceCommandController.permissionDeniedMessage
-            : VoiceCommandController.nothingHeardMessage;
+    final String message = VoiceCommandController.isPermissionProblem(failure)
+        ? VoiceCommandController.permissionDeniedMessage
+        : VoiceCommandController.nothingHeardMessage;
     _voiceService.enqueueSpeech(message);
   }
 
@@ -1334,7 +1772,9 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
       child: Opacity(
         opacity: 0,
         child: IgnorePointer(
-          child: ClipRect(child: SpeechCaptureService.instance.webEngine.build()),
+          child: ClipRect(
+            child: SpeechCaptureService.instance.webEngine.build(),
+          ),
         ),
       ),
     );
@@ -1385,7 +1825,6 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
           // The voice assistant is no longer a button: the whole screen is the
           // press-and-hold target, so a user never has to find a small icon.
-
           const SizedBox(width: 10),
 
           // Ringer switch: sound -> vibrate -> muted.
@@ -1429,7 +1868,9 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
                           _objectDetectionService != null)
                         Consumer<ObjectDetectionService>(
                           builder: (context, ods, child) {
-                            print('OVERLAY_CONSUMER_OBJECT_COUNT: ${ods.currentResults.length}');
+                            print(
+                              'OVERLAY_CONSUMER_OBJECT_COUNT: ${ods.currentResults.length}',
+                            );
                             return DetectionOverlay(
                               previewSize: MediaQuery.of(context).size,
                               inputSize: displayPreviewSize(
@@ -1513,6 +1954,41 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
                         ),
                       ),
 
+                      if (_segmentationSummary != null &&
+                          DateTime.now().difference(_segmentationObservedAt) <
+                              const Duration(seconds: 5))
+                        Positioned(
+                          top: 54,
+                          right: 14,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              switch (_segmentationSummary!
+                                  .regions[1]
+                                  .observation) {
+                                SurfaceObservation.visible =>
+                                  'POSSIBLE SURFACE',
+                                SurfaceObservation.partiallyObstructed =>
+                                  'SURFACE PARTLY OCCLUDED',
+                                SurfaceObservation.obstructed =>
+                                  'SURFACE OCCLUDED',
+                                SurfaceObservation.unknown => 'SURFACE UNKNOWN',
+                              },
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+
                       // Depth debug overlay (opt-in, troubleshooting only).
                       if (SettingsService.instance.depthDebugOverlay &&
                           _activeDepthScene != null)
@@ -1524,8 +2000,7 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
                         bottom: 14,
                         child: Container(
                           constraints: BoxConstraints(
-                            maxWidth:
-                                MediaQuery.of(context).size.width * 0.62,
+                            maxWidth: MediaQuery.of(context).size.width * 0.62,
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -1591,10 +2066,10 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
   // ------------------------------------------------------------
 
   Widget _buildStatusCard(bool compact) {
-    final bool running = _navState.index >= _NavState.cameraReady.index &&
+    final bool running =
+        _navState.index >= _NavState.cameraReady.index &&
         _navState != _NavState.stopped;
-    final bool danger =
-        _navState == _NavState.danger;
+    final bool danger = _navState == _NavState.danger;
 
     return Container(
       width: double.infinity,
@@ -1616,21 +2091,21 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
               color: danger
                   ? const Color(0xFFFDE8E8)
                   : running
-                      ? const Color(0xFFE8F5E9)
-                      : const Color(0xFFF2F4F7),
+                  ? const Color(0xFFE8F5E9)
+                  : const Color(0xFFF2F4F7),
               borderRadius: BorderRadius.circular(13),
             ),
             child: Icon(
               danger
                   ? Icons.warning_amber_rounded
                   : running
-                      ? Icons.radar
-                      : Icons.navigation_outlined,
+                  ? Icons.radar
+                  : Icons.navigation_outlined,
               color: danger
                   ? const Color(0xFFD92D20)
                   : running
-                      ? const Color(0xFF198754)
-                      : const Color(0xFF475467),
+                  ? const Color(0xFF198754)
+                  : const Color(0xFF475467),
               size: compact ? 21 : 24,
             ),
           ),
@@ -1698,8 +2173,8 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
     final String instructionText =
         _navigationService?.lastSpokenMessage.isNotEmpty ?? false
-            ? _navigationService!.lastSpokenMessage
-            : _navState.instruction;
+        ? _navigationService!.lastSpokenMessage
+        : _navState.instruction;
 
     return Container(
       width: double.infinity,
@@ -1764,7 +2239,8 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
   // ------------------------------------------------------------
 
   Widget _buildBottomControls(bool compact) {
-    final bool running = _navState.index >= _NavState.cameraReady.index &&
+    final bool running =
+        _navState.index >= _NavState.cameraReady.index &&
         _navState != _NavState.stopped;
 
     return Column(
@@ -1853,11 +2329,7 @@ class _IntroCardContent extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0B1424),
-            Color(0xFF14203F),
-            Color(0xFF1B2A5E),
-          ],
+          colors: [Color(0xFF0B1424), Color(0xFF14203F), Color(0xFF1B2A5E)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -1899,12 +2371,16 @@ class _IntroCardContent extends StatelessWidget {
                 final bool narrow = cons.maxWidth < 300;
                 final double padH = narrow ? 20 : 28;
                 final double padV = short ? 14 : 20;
-                final double innerWidth =
-                    (cons.maxWidth - padH * 2).clamp(160.0, 420.0);
+                final double innerWidth = (cons.maxWidth - padH * 2).clamp(
+                  160.0,
+                  420.0,
+                );
 
                 return Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: padH,
+                    vertical: padV,
+                  ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: ConstrainedBox(
@@ -1978,7 +2454,11 @@ class _LogoMark extends StatelessWidget {
           ),
         ],
       ),
-      child: Icon(Icons.visibility_rounded, color: Colors.white, size: size * 0.48),
+      child: Icon(
+        Icons.visibility_rounded,
+        color: Colors.white,
+        size: size * 0.48,
+      ),
     );
   }
 }
@@ -2153,10 +2633,7 @@ class _GlowBlob extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.55),
-            color.withValues(alpha: 0.0),
-          ],
+          colors: [color.withValues(alpha: 0.55), color.withValues(alpha: 0.0)],
         ),
       ),
     );
@@ -2188,8 +2665,16 @@ class _NavigationFramePainter extends CustomPainter {
     canvas.drawLine(Offset(right, top), Offset(right, top + corner), paint);
     canvas.drawLine(Offset(left, bottom), Offset(left + corner, bottom), paint);
     canvas.drawLine(Offset(left, bottom), Offset(left, bottom - corner), paint);
-    canvas.drawLine(Offset(right, bottom), Offset(right - corner, bottom), paint);
-    canvas.drawLine(Offset(right, bottom), Offset(right, bottom - corner), paint);
+    canvas.drawLine(
+      Offset(right, bottom),
+      Offset(right - corner, bottom),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(right, bottom),
+      Offset(right, bottom - corner),
+      paint,
+    );
   }
 
   @override

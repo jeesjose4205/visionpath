@@ -362,9 +362,19 @@ class VoiceService {
   /// exact sentence is already waiting (or already being spoken). Callers can
   /// therefore call this on every camera frame: unchanged scenes collapse to
   /// a single queued sentence.
-  bool enqueueSpeech(String sentence) {
-    if (!_enabled || _routineBlocked) return false;
-    final bool added = _speechQueue.add(sentence);
+  bool enqueueSpeech(
+    String sentence, {
+    String? semanticKey,
+    int priority = 0,
+    DateTime? expiresAt,
+  }) {
+    if (!_enabled || _routineBlocked || !_settingsGateOpen) return false;
+    final bool added = _speechQueue.add(
+      sentence,
+      semanticKey: semanticKey,
+      priority: priority,
+      expiresAt: expiresAt,
+    );
     if (added) unawaited(_pumpSpeechQueue());
     return added;
   }
@@ -399,6 +409,18 @@ class VoiceService {
         }
 
         await _ensureInitialized();
+        // An emergency, stop, microphone takeover or expiry can occur while
+        // initialization is pending. Never restart stale interrupted speech.
+        if (generation != _speechGeneration ||
+            !_enabled ||
+            _routineBlocked ||
+            !_settingsGateOpen ||
+            _speechQueue.activeExpired) {
+          _speechQueue.finishCurrent();
+          if (generation != _speechGeneration || _routineBlocked || !_enabled)
+            break;
+          continue;
+        }
         final FlutterTts? tts = _tts;
         if (tts == null) {
           _speechQueue.finishCurrent();
@@ -407,8 +429,8 @@ class VoiceService {
 
         print('VOICE_QUEUE_SPEAK: $sentence');
         final Duration budget = Duration(
-          milliseconds: (_millisecondsPerChar * sentence.length) +
-              _queueOverheadMs,
+          milliseconds:
+              (_millisecondsPerChar * sentence.length) + _queueOverheadMs,
         );
         try {
           await tts.speak(sentence).timeout(budget);
@@ -481,9 +503,7 @@ class VoiceService {
       await _tts!.setVolume(_volume);
       await _tts!.setPitch(1.0);
       // focus:true requests audio focus so the reading is audible over media.
-      final estimate = Duration(
-        milliseconds: (message.length * 260) + 4000,
-      );
+      final estimate = Duration(milliseconds: (message.length * 260) + 4000);
       await _tts!.speak(message, focus: true).timeout(estimate);
       return true;
     } on TimeoutException {
@@ -593,9 +613,7 @@ class VoiceService {
       unawaited(_tts?.setQueueMode(_queueFlush).catchError((dynamic _) {}));
       // Reading may have overridden the rate; the global Speech Rate is
       // authoritative for everything that is not a reading.
-      unawaited(
-        _tts?.setSpeechRate(_speechRate).catchError((dynamic _) {}),
-      );
+      unawaited(_tts?.setSpeechRate(_speechRate).catchError((dynamic _) {}));
     }
     if (finalize) {
       _readingWatchdog?.cancel();

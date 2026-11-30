@@ -51,6 +51,15 @@ configurations.all {
     exclude(group = "com.google.ai.edge.litert", module = "litert-api")
 }
 
+// The text-recognition plugin declares these optional scripts as compileOnly;
+// the app exposes them in OCR settings and must supply them at runtime.
+dependencies {
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+}
+
 flutter {
     source = "../.."
 }

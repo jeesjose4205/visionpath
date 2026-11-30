@@ -80,6 +80,7 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
   CameraImage? _latestFrame;
   DetectedFace? _currentFace;
   final List<List<double>> _samples = [];
+
   /// Which embedder the collected samples came from, locked on the first
   /// successful capture so the enrollment is never a mix of two feature
   /// spaces (ArcFace 512-d vs geometric 30-d).
@@ -145,8 +146,7 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
     }
   }
 
-  String get _lensName =>
-      _cameraService.isRearFacing ? 'BACK' : 'FRONT';
+  String get _lensName => _cameraService.isRearFacing ? 'BACK' : 'FRONT';
 
   // ------------------------------------------------------------
   // DETAILS STEP
@@ -274,10 +274,32 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
 
     final face = _pickBestFace(faces);
     print('FACE_REG_PICKED: ' + (face != null ? 'yes' : 'no'));
-    if (face != null) { print('FACE_REG_PICKED_DETAIL: w=' + face.width.toStringAsFixed(3) + ' h=' + face.height.toStringAsFixed(3) + ' cx=' + face.centerX.toStringAsFixed(3) + ' cy=' + face.centerY.toStringAsFixed(3) + ' yaw=' + face.yawDegrees.toStringAsFixed(1) + ' roll=' + face.rollDegrees.toStringAsFixed(1) + ' upright=' + face.isUpright.toString()); }
+    if (face != null) {
+      print(
+        'FACE_REG_PICKED_DETAIL: w=' +
+            face.width.toStringAsFixed(3) +
+            ' h=' +
+            face.height.toStringAsFixed(3) +
+            ' cx=' +
+            face.centerX.toStringAsFixed(3) +
+            ' cy=' +
+            face.centerY.toStringAsFixed(3) +
+            ' yaw=' +
+            face.yawDegrees.toStringAsFixed(1) +
+            ' roll=' +
+            face.rollDegrees.toStringAsFixed(1) +
+            ' upright=' +
+            face.isUpright.toString(),
+      );
+    }
     final guide = _guide.update(face: face, currentSample: _samples.length);
     _latestGuidance = guide;
-    print('FACE_REG_GUIDE: usable=' + guide.faceUsable.toString() + ' stage=' + guide.stage.toString());
+    print(
+      'FACE_REG_GUIDE: usable=' +
+          guide.faceUsable.toString() +
+          ' stage=' +
+          guide.stage.toString(),
+    );
 
     if (guide.faceUsable && !_finishing && !_capturingSample) {
       _captureSample(converted.rgba, converted.width, converted.height, face!);
@@ -292,7 +314,8 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
 
   DetectedFace? _pickBestFace(List<DetectedFace> faces) {
     DetectedFace? best;
-        print('FACE_REG_DET_COUNT:' + faces.length.toString());     for (final f in faces) {
+    print('FACE_REG_DET_COUNT:' + faces.length.toString());
+    for (final f in faces) {
       if (!f.isUpright) continue;
       if (best == null || f.width * f.height > best.width * best.height) {
         best = f;
@@ -307,13 +330,14 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
     int height,
     DetectedFace face,
   ) async {
-    _capturingSample = true; print('FACE_REG_CAPTURE_START');
+    _capturingSample = true;
+    print('FACE_REG_CAPTURE_START');
     try {
       // Primary: ArcFace embedding (learned model). Fall back to the geometric
       // recognizer only if the model isn't ready. The mode is locked after the
       // first sample so all templates share one feature space.
-      final useArcFace = _useArcFaceForEnrollment ??
-          FaceEmbeddingService.instance.isReady;
+      final useArcFace =
+          _useArcFaceForEnrollment ?? FaceEmbeddingService.instance.isReady;
       List<double>? embedding;
       if (useArcFace) {
         print('FACE_REG_USING_ARCFACE');
@@ -335,15 +359,19 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
         }
       }
       _useArcFaceForEnrollment = useArcFace;
-      _enrollmentModelId = useArcFace ? FaceEmbeddingService.modelId : null;
+      _enrollmentModelId = useArcFace
+          ? FaceEmbeddingService.modelId
+          : FaceRecognitionService.geometricV2;
 
       _samples.add(embedding);
       // Reset the steadiness window so the next capture requires the person
       // to reposition and hold again - real spacing between samples instead
       // of a burst of near-identical frames.
       _guide.reset();
-      print('FACE_REG_SAMPLE_CAPTURED: ${_samples.length}/$_targetSamples '
-          'yaw=${face.yawDegrees.toStringAsFixed(1)}');
+      print(
+        'FACE_REG_SAMPLE_CAPTURED: ${_samples.length}/$_targetSamples '
+        'yaw=${face.yawDegrees.toStringAsFixed(1)}',
+      );
 
       if (_samples.length >= _targetSamples) {
         await _finishRegistration();
@@ -373,8 +401,10 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
       samples: _samples,
       model: _enrollmentModelId,
     );
-    print('FACE_REG_COMPLETE: $name samples=${_samples.length} '
-        'model=${_enrollmentModelId ?? "geometric"}');
+    print(
+      'FACE_REG_COMPLETE: $name samples=${_samples.length} '
+      'model=${_enrollmentModelId ?? "geometric"}',
+    );
     _voice.stop();
     _vocals('Face registration complete.');
     await Future<void>.delayed(const Duration(milliseconds: 1500));
@@ -427,7 +457,6 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
       ),
     );
   }
-
 
   Widget _buildHeader(bool compact) {
     return Padding(
@@ -680,9 +709,8 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
                   ),
                 ),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Name is required'
-                  : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Name is required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -809,11 +837,7 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
                       painter: const _FaceScanCornersPainter(),
                     ),
                   ),
-                  Positioned(
-                    top: 14,
-                    left: 14,
-                    child: _buildStatusPill(),
-                  ),
+                  Positioned(top: 14, left: 14, child: _buildStatusPill()),
                   if (_switching)
                     Container(
                       color: Colors.black.withValues(alpha: 0.55),
@@ -992,7 +1016,8 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
       subtitle = 'Please wait…';
     } else if (_samples.isEmpty) {
       title = 'Position the face';
-      subtitle = _latestGuidance?.message ??
+      subtitle =
+          _latestGuidance?.message ??
           'Center the person\'s face in the camera view';
     } else if (_samples.length >= _targetSamples) {
       title = 'Registration complete';
@@ -1081,7 +1106,8 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
   }
 
   Widget _buildGuidanceCard(bool compact) {
-    final message = _latestGuidance?.message ??
+    final message =
+        _latestGuidance?.message ??
         'Position the person\'s face in front of the camera.';
     return Container(
       width: double.infinity,
@@ -1344,11 +1370,7 @@ class _HeaderButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: const Color(0xFFE4E7EC)),
             ),
-            child: Icon(
-              icon,
-              color: const Color(0xFF344054),
-              size: 21,
-            ),
+            child: Icon(icon, color: const Color(0xFF344054), size: 21),
           ),
         ),
       ),
@@ -1384,9 +1406,15 @@ class _FaceScanCornersPainter extends CustomPainter {
     canvas.drawLine(Offset(left, bottom), Offset(left + corner, bottom), paint);
     canvas.drawLine(Offset(left, bottom), Offset(left, bottom - corner), paint);
     canvas.drawLine(
-        Offset(right, bottom), Offset(right - corner, bottom), paint);
+      Offset(right, bottom),
+      Offset(right - corner, bottom),
+      paint,
+    );
     canvas.drawLine(
-        Offset(right, bottom), Offset(right, bottom - corner), paint);
+      Offset(right, bottom),
+      Offset(right, bottom - corner),
+      paint,
+    );
   }
 
   @override

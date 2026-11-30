@@ -7,24 +7,27 @@ import '../models/familiar_face.dart';
 /// geometric embedding and matches it against registered people.
 ///
 /// The embedding is computed from ML Kit face landmarks (eyes / nose / mouth /
-  /// ears) plus the bounding-box face shape. It is:
-  ///  - translation invariant  (all coordinates are relative to the eye midpoint)
-  ///  - rotation invariant     (landmark coordinates are roll-aligned first)
-  ///  - scale invariant        (every feature is divided by the interocular
-  ///    distance, the classic biometric normalizer)
-  ///
-  /// The 26-dimensional feature vector mixes:
-  ///  A. Interior landmark positions (nose / mouth / ear relative to eye midpoint)
-  ///  B. Distances and ratios between landmarks (mouth width, nose-to-chin, etc.)
-  ///  C. Face-shape features (cheek-to-cheek width, face box width & height
-  ///     versus interocular) - the strongest discriminators between people.
-  ///  D. Vertical face features (nose-to-lower-lip height, lip-to-chin height).
-  ///
-  /// Matching uses cosine similarity against the stored representative
-  /// embedding, with a conservative threshold so a low-confidence face is
-  /// reported as "unknown" rather than guessed.
+/// ears) plus the bounding-box face shape. It is:
+///  - translation invariant  (all coordinates are relative to the eye midpoint)
+///  - rotation invariant     (landmark coordinates are roll-aligned first)
+///  - scale invariant        (every feature is divided by the interocular
+///    distance, the classic biometric normalizer)
+///
+/// The 26-dimensional feature vector mixes:
+///  A. Interior landmark positions (nose / mouth / ear relative to eye midpoint)
+///  B. Distances and ratios between landmarks (mouth width, nose-to-chin, etc.)
+///  C. Face-shape features (cheek-to-cheek width, face box width & height
+///     versus interocular) - the strongest discriminators between people.
+///  D. Vertical face features (nose-to-lower-lip height, lip-to-chin height).
+///
+/// Matching uses cosine similarity against the stored representative
+/// embedding, with a conservative threshold so a low-confidence face is
+/// reported as "unknown" rather than guessed.
 class FaceRecognitionService {
   FaceRecognitionService({this.similarityThreshold = defaultThreshold});
+
+  static const String geometricV2 = 'geometric_roll_v2';
+  static const String geometricLegacy = 'geometric_legacy_v1';
 
   /// Conservative cosine-similarity gate: below this, a face is "unknown".
   ///
@@ -45,8 +48,26 @@ class FaceRecognitionService {
   /// face shape features vary more between people than landmark positions;
   /// see the standalone embed_verify.dart harness and tune on-device.
   static const List<double> _ranges = [
-    0.15, 0.15, 0.20, 0.20, 0.20, 0.20, 0.15, 0.15, 0.15, 0.15, // 0-9  positions
-    0.40, 1.50, 0.30, 0.80, 1.00, 0.60, 1.00, 1.50, 0.60, 1.00, // 10-19 distances
+    0.15,
+    0.15,
+    0.20,
+    0.20,
+    0.20,
+    0.20,
+    0.15,
+    0.15,
+    0.15,
+    0.15, // 0-9  positions
+    0.40,
+    1.50,
+    0.30,
+    0.80,
+    1.00,
+    0.60,
+    1.00,
+    1.50,
+    0.60,
+    1.00, // 10-19 distances
     2.50, 3.50, 1.50, 0.80, 1.00, 0.50, // 20-25 face shape (landmark/box)
     2.00, 3.50, 1.50, 1.50, // 26-29 contour shape
     0.40, 0.40, // 30-31 contour width ratios
@@ -60,8 +81,12 @@ class FaceRecognitionService {
 
   /// Generate the whitened, L2-normalized geometric embedding for a face, or
   /// null when the face is unusable (e.g. zero interocular distance).
-  List<double>? generateEmbedding(DetectedFace face) {
-    final aligned = _align(face);
+  List<double>? generateEmbedding(
+    DetectedFace face, {
+    String version = geometricV2,
+  }) {
+    if (version != geometricV2 && version != geometricLegacy) return null;
+    final aligned = _align(face, version: version);
     if (aligned == null) return null;
 
     final I = aligned.interocular;
@@ -79,6 +104,52 @@ class FaceRecognitionService {
     final norm = _norm(whitened);
     if (norm < 1e-9) return null;
     return [for (final v in whitened) v / norm];
+  }
+
+  /// Compare each saved template only with a probe in its original feature
+  /// space. Untagged 32-dimensional registrations are legacy; no enrollment
+  /// is rewritten or migrated without the original source image.
+  FaceRecognitionResult identifyFace(
+    DetectedFace face,
+    List<FamiliarFace> people,
+  ) {
+    final legacy = generateEmbedding(face, version: geometricLegacy);
+    final corrected = generateEmbedding(face, version: geometricV2);
+    FamiliarFace? best;
+    var bestScore = -1.0, secondScore = -1.0;
+    for (final person in people) {
+      final List<double>? probe;
+      if (person.model == null || person.model == geometricLegacy) {
+        probe = legacy;
+      } else if (person.model == geometricV2) {
+        probe = corrected;
+      } else {
+        continue;
+      }
+      if (probe == null) continue;
+      var score = -1.0;
+      for (final template in [person.embedding, ...?person.templates]) {
+        if (template.length != probe.length) continue;
+        score = math.max(score, cosineSimilarity(probe, template));
+      }
+      if (score > bestScore) {
+        secondScore = bestScore;
+        bestScore = score;
+        best = person;
+      } else if (score > secondScore) {
+        secondScore = score;
+      }
+    }
+    if (best == null ||
+        bestScore < similarityThreshold ||
+        (secondScore >= 0 && bestScore - secondScore < .05)) {
+      return const FaceRecognitionResult.unknown();
+    }
+    return FaceRecognitionResult.known(
+      personId: best.id,
+      personName: best.name,
+      similarity: bestScore,
+    );
   }
 
   /// Raw scale-invariant features (before whitening/L2).
@@ -128,8 +199,9 @@ class FaceRecognitionService {
       }
     }
     final double contourFaceHeight = hasContour ? cMaxY - cMinY : 0;
-    final double contourMaxWidth =
-        hasContour ? contourWidthHi - contourWidthLo : 0;
+    final double contourMaxWidth = hasContour
+        ? contourWidthHi - contourWidthLo
+        : 0;
     final mouthMidY = (ml.y + mr.y) / 2;
     final foreheadRowY = hasContour ? cMinY + 0.30 * (-cMinY) : 0.0;
 
@@ -175,12 +247,20 @@ class FaceRecognitionService {
       (lc.y - rc.y).abs() / I, // 23  cheek height asymmetry
       (bm.y - n.y) / I, // 24  nose-to-lower-lip height
       (c.y - bm.y) / I, // 25  lower-lip-to-chin height
-      hasContour ? faceMaxWidthNorm : (er.x - el.x).abs() / I, // 26  contour max width / interocular
-      hasContour ? contourFaceHeight / I : box.height / I, // 27  contour face height / interocular
+      hasContour
+          ? faceMaxWidthNorm
+          : (er.x - el.x).abs() / I, // 26  contour max width / interocular
+      hasContour
+          ? contourFaceHeight / I
+          : box.height / I, // 27  contour face height / interocular
       jawRowWidthNorm, // 28  jaw row width (near mouth)
       foreheadRowWidthNorm, // 29  forehead row width
-      faceMaxWidthNorm > 1e-9 ? jawRowWidthNorm / faceMaxWidthNorm : 0, // 30  jaw-to-max width ratio (face shape)
-      faceMaxWidthNorm > 1e-9 ? foreheadRowWidthNorm / faceMaxWidthNorm : 0, // 31  forehead-to-max width ratio
+      faceMaxWidthNorm > 1e-9
+          ? jawRowWidthNorm / faceMaxWidthNorm
+          : 0, // 30  jaw-to-max width ratio (face shape)
+      faceMaxWidthNorm > 1e-9
+          ? foreheadRowWidthNorm / faceMaxWidthNorm
+          : 0, // 31  forehead-to-max width ratio
     ];
   }
 
@@ -207,28 +287,55 @@ class FaceRecognitionService {
   /// Identify an embedding against registered people.
   FaceRecognitionResult identify(
     List<double> embedding,
-    List<FamiliarFace> people,
-  ) {
+    List<FamiliarFace> people, {
+    String version = geometricLegacy,
+  }) {
+    if (version != geometricLegacy && version != geometricV2) {
+      return const FaceRecognitionResult.unknown();
+    }
     if (people.isEmpty) return const FaceRecognitionResult.unknown();
-    double bestSim = -1; double secondSim = -1; FamiliarFace? best;
+    double bestSim = -1;
+    double secondSim = -1;
+    FamiliarFace? best;
     for (final person in people) {
-      if (person.embedding.isNotEmpty && person.embedding.length == embedding.length) {
+      final storedVersion = person.model ?? geometricLegacy;
+      if (storedVersion != version) continue;
+      if (person.embedding.isNotEmpty &&
+          person.embedding.length == embedding.length) {
         final sim = cosineSimilarity(embedding, person.embedding);
-        if (sim > bestSim) { secondSim = bestSim; bestSim = sim; best = person; } else if (sim > secondSim) { secondSim = sim; }
+        if (sim > bestSim) {
+          secondSim = bestSim;
+          bestSim = sim;
+          best = person;
+        } else if (sim > secondSim) {
+          secondSim = sim;
+        }
       }
       if (person.templates != null) {
         for (final t in person.templates!) {
           if (t.length != embedding.length) continue;
           final sim = cosineSimilarity(embedding, t);
-          if (sim > bestSim) { secondSim = bestSim; bestSim = sim; best = person; } else if (sim > secondSim) { secondSim = sim; }
+          if (sim > bestSim) {
+            secondSim = bestSim;
+            bestSim = sim;
+            best = person;
+          } else if (sim > secondSim) {
+            secondSim = sim;
+          }
         }
       }
     }
-    if (best == null || bestSim < similarityThreshold) return const FaceRecognitionResult.unknown();
+    if (best == null || bestSim < similarityThreshold)
+      return const FaceRecognitionResult.unknown();
     final margin = secondSim < 0 ? 1.0 : bestSim - secondSim;
     if (margin < 0.05) return const FaceRecognitionResult.unknown();
-    return FaceRecognitionResult.known(personId: best.id, personName: best.name, similarity: bestSim);
+    return FaceRecognitionResult.known(
+      personId: best.id,
+      personName: best.name,
+      similarity: bestSim,
+    );
   }
+
   /// Cosine similarity between two L2-normalized embeddings (0..1).
   double cosineSimilarity(List<double> a, List<double> b) {
     if (a.isEmpty || b.isEmpty || a.length != b.length) return 0;
@@ -252,7 +359,7 @@ class FaceRecognitionService {
   // Alignment
   // ---------------------------------------------------------------
 
-  _Aligned? _align(DetectedFace face) {
+  _Aligned? _align(DetectedFace face, {required String version}) {
     // Mirrors in "right" landmarks so the embedding is symmetric regardless of
     // which way the person turned. Without this, "slightly left" and
     // "slightly right" registration samples would fight each other.
@@ -262,45 +369,50 @@ class FaceRecognitionService {
 
     // Ears may be missing; fall back to the bounding-box sides at eye height.
     final eyeRowY = (le.y + re.y) / 2;
-    final elRaw = face.leftEar ??
-        FaceLandmarkPoint(face.boundingBox.left, eyeRowY);
-    final erRaw = face.rightEar ??
-        FaceLandmarkPoint(face.boundingBox.right, eyeRowY);
+    final elRaw =
+        face.leftEar ?? FaceLandmarkPoint(face.boundingBox.left, eyeRowY);
+    final erRaw =
+        face.rightEar ?? FaceLandmarkPoint(face.boundingBox.right, eyeRowY);
     final el = _mirror(elRaw);
     final er = _mirror(erRaw);
     // Mouth corners may be missing when the head is turned; fall back to
     // bounding-box estimates at the same row, like the ears.
     final w = face.boundingBox.width;
     final l = face.boundingBox.left;
-    final mouthRowY =
-        eyeRowY + (face.boundingBox.bottom - eyeRowY) * 0.48;
-    final mlRaw = face.mouthLeft ??
-        FaceLandmarkPoint(l + w * 0.35, mouthRowY);
-    final mrRaw = face.mouthRight ??
-        FaceLandmarkPoint(l + w * 0.65, mouthRowY);
+    final mouthRowY = eyeRowY + (face.boundingBox.bottom - eyeRowY) * 0.48;
+    final mlRaw = face.mouthLeft ?? FaceLandmarkPoint(l + w * 0.35, mouthRowY);
+    final mrRaw = face.mouthRight ?? FaceLandmarkPoint(l + w * 0.65, mouthRowY);
     final ml = _mirror(mlRaw);
     final mr = _mirror(mrRaw);
     // Cheeks (bizygomatic points) sharpen face-shape discrimination. Fall
     // back to the box sides at a cheek-level row when ML Kit omits them.
     final cheekRowY = eyeRowY + (face.boundingBox.bottom - eyeRowY) * 0.33;
-    final lcRaw = face.leftCheek ??
+    final lcRaw =
+        face.leftCheek ??
         FaceLandmarkPoint(face.boundingBox.left + w * 0.10, cheekRowY);
-    final rcRaw = face.rightCheek ??
+    final rcRaw =
+        face.rightCheek ??
         FaceLandmarkPoint(face.boundingBox.left + w * 0.90, cheekRowY);
     final lc = _mirror(lcRaw);
     final rc = _mirror(rcRaw);
     // Bottom of the mouth (lower-lip center) gives the nose-to-lip height, a
     // stable vertical face feature.
-    final bmRaw = face.bottomMouth ??
-        FaceLandmarkPoint(l + w * 0.50, mouthRowY + (face.boundingBox.bottom - mouthRowY) * 0.10);
+    final bmRaw =
+        face.bottomMouth ??
+        FaceLandmarkPoint(
+          l + w * 0.50,
+          mouthRowY + (face.boundingBox.bottom - mouthRowY) * 0.10,
+        );
     final bm = _mirror(bmRaw);
 
-    final eyeMid = FaceLandmarkPoint(
-      (le.x + re.x) / 2,
-      (le.y + re.y) / 2,
-    );
+    final eyeMid = FaceLandmarkPoint((le.x + re.x) / 2, (le.y + re.y) / 2);
 
-    final theta = -face.rollDegrees * math.pi / 180;
+    // Mirroring reverses handedness; retain the old sign only for old records.
+    final theta =
+        (version == geometricLegacy ? -1 : 1) *
+        face.rollDegrees *
+        math.pi /
+        180;
     final cosT = math.cos(theta);
     final sinT = math.sin(theta);
     FaceLandmarkPoint rot(FaceLandmarkPoint p) {
@@ -327,7 +439,10 @@ class FaceRecognitionService {
     // roll): we extend the nose-to-mouth-center direction past the mouth by a
     // fixed fraction. ML Kit exposes no chin landmark, so this stable,
     // landmark-only proxy keeps the embedding invariant to the box shape.
-    final mouthMid = FaceLandmarkPoint((rml.x + rmr.x) / 2, (rml.y + rmr.y) / 2);
+    final mouthMid = FaceLandmarkPoint(
+      (rml.x + rmr.x) / 2,
+      (rml.y + rmr.y) / 2,
+    );
     final chin = FaceLandmarkPoint(
       mouthMid.x + _chinK * (mouthMid.x - rn.x),
       mouthMid.y + _chinK * (mouthMid.y - rn.y),
@@ -351,9 +466,7 @@ class FaceRecognitionService {
       rightCheek: relTo(rrc),
       bottomMouth: relTo(rbm),
       chin: relTo(chin),
-      faceContour: [
-        for (final p in face.faceContour) relTo(rot(_mirror(p))),
-      ],
+      faceContour: [for (final p in face.faceContour) relTo(rot(_mirror(p)))],
     );
   }
 

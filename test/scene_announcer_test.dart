@@ -38,10 +38,10 @@ DetectedObject _obj(
 }
 
 PathAnalysisResult _clearPath() => const PathAnalysisResult(
-      analysis: PathAnalysis.clear,
-      leftMargin: 1.0,
-      rightMargin: 1.0,
-    );
+  analysis: PathAnalysis.clear,
+  leftMargin: 1.0,
+  rightMargin: 1.0,
+);
 
 /// Announce the scene once and let each object's smoothed distance converge,
 /// then return the sentences produced on the FIRST frame.
@@ -87,8 +87,8 @@ List<String> _pump(
 /// Pull the meter value out of a spoken sentence
 /// ("Person detected, 2.4 meters ahead.").
 double _metersOf(String text) {
-  final RegExpMatch? match =
-      RegExp(r'([0-9]+(?:\.[0-9]+)?) meters?').firstMatch(text);
+  final RegExpMatch? match = RegExp(r'([0-9]+(?:\.[0-9]+)?) meters?')
+      .firstMatch(text);
   return double.parse(match!.group(1)!);
 }
 
@@ -96,18 +96,18 @@ void main() {
   group('scene announcer: one complete sentence per object', () {
     test('names the object, its side and its own distance', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
-      final List<String> sentences = _settle(
-        announcer,
-        [_obj('chair', ObjectPosition.center, meters: 2.4)],
-      );
+      final List<String> sentences = _settle(announcer, [
+        _obj('chair', ObjectPosition.center, meters: 2.4),
+      ]);
       expect(sentences, ['Chair detected, 2.4 meters ahead.']);
     });
 
     test('omits the distance when depth has no valid reading', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
-      final List<String> sentences =
-          _settle(announcer, [_obj('chair', ObjectPosition.center)]);
-      expect(sentences, ['Chair detected ahead.']);
+      final List<String> sentences = _settle(announcer, [
+        _obj('chair', ObjectPosition.center),
+      ]);
+      expect(sentences, ["There's a chair ahead."]);
     });
 
     test('never invents a distance for an unreadable object', () {
@@ -116,10 +116,10 @@ void main() {
         _obj('chair', ObjectPosition.center),
         _obj('person', ObjectPosition.left, meters: 1.8),
       ]);
-      expect(sentences.any((String s) => s.contains('Chair')), isTrue);
+      expect(sentences.any((String s) => s.contains('chair')), isTrue);
       expect(
-        sentences.firstWhere((String s) => s.contains('Chair')),
-        'Chair detected ahead.',
+        sentences.firstWhere((String s) => s.contains('chair')),
+        "There's a chair ahead.",
       );
     });
 
@@ -146,19 +146,17 @@ void main() {
 
     test('whole meters are spoken without a pointless decimal', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
-      final List<String> sentences = _settle(
-        announcer,
-        [_obj('table', ObjectPosition.right, meters: 3.0)],
-      );
+      final List<String> sentences = _settle(announcer, [
+        _obj('table', ObjectPosition.right, meters: 3.0),
+      ]);
       expect(sentences.single, 'Table detected, 3 meters to your right.');
     });
 
     test('a very close object keeps its small distance', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
-      final List<String> sentences = _settle(
-        announcer,
-        [_obj('bottle', ObjectPosition.center, meters: 0.4)],
-      );
+      final List<String> sentences = _settle(announcer, [
+        _obj('bottle', ObjectPosition.center, meters: 0.4),
+      ]);
       expect(sentences.single, 'Bottle detected, 0.4 meters ahead.');
     });
   });
@@ -220,10 +218,16 @@ void main() {
 
     test('the path blocker is spoken first', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
-      final DetectedObject table =
-          _obj('table', ObjectPosition.right, meters: 5.0);
-      final DetectedObject person =
-          _obj('person', ObjectPosition.left, meters: 4.0);
+      final DetectedObject table = _obj(
+        'table',
+        ObjectPosition.right,
+        meters: 5.0,
+      );
+      final DetectedObject person = _obj(
+        'person',
+        ObjectPosition.left,
+        meters: 4.0,
+      );
       final List<String> sentences = announcer
           .compose(detections: [table, person], primaryBlocker: person)!
           .sentences;
@@ -240,12 +244,13 @@ void main() {
       expect(sentences.single, 'Chair detected, 2.4 meters to your left.');
     });
 
-    test('an unknown obstacle is named only when nothing else is', () {
+    test('a separate unknown obstacle remains eligible', () {
       final SceneAnnouncer announcer = SceneAnnouncer();
       expect(
-        announcer.compose(detections: [_obj('obstacle', ObjectPosition.center)])!
+        announcer
+            .compose(detections: [_obj('obstacle', ObjectPosition.center)])!
             .sentences,
-        ['Obstacle detected ahead.'],
+        ["Be careful, there's a possible obstacle ahead."],
       );
       expect(
         announcer
@@ -256,8 +261,22 @@ void main() {
               ],
             )!
             .sentences,
-        ['Chair detected, 2.4 meters to your left.'],
+        [
+          'Chair detected, 2.4 meters to your left.',
+          "Be careful, there's a possible obstacle ahead.",
+        ],
       );
+    });
+
+    test('an overlapping unknown obstacle is merged with a named object', () {
+      final announcer = SceneAnnouncer();
+      final result = announcer.compose(
+        detections: [
+          _obj('obstacle', ObjectPosition.center),
+          _obj('chair', ObjectPosition.center),
+        ],
+      )!;
+      expect(result.sentences, ["There's a chair ahead."]);
     });
 
     test('background structures are never spoken', () {
@@ -295,13 +314,14 @@ void main() {
         _obj('table', ObjectPosition.right, meters: 3.5),
       ];
 
-      final List<String> first = announcer.compose(detections: scene)!.sentences;
+      final List<String> first = announcer
+          .compose(detections: scene)!
+          .sentences;
       expect(first.length, 3);
       announcer.commit();
 
       for (int frame = 0; frame < 100; frame++) {
-        final SceneAnnouncement? next =
-            announcer.compose(detections: scene);
+        final SceneAnnouncement? next = announcer.compose(detections: scene);
         expect(next!.sentences, isEmpty, reason: 'frame $frame');
         expect(announcer.hasChange, isFalse, reason: 'frame $frame');
         announcer.commit();
@@ -332,9 +352,9 @@ void main() {
       _settle(announcer, [_obj('person', ObjectPosition.center, meters: 2.10)]);
 
       for (final double meters in [2.08, 2.05, 2.12, 2.09, 2.11]) {
-        final SceneAnnouncement? scene = announcer.compose(detections: [
-          _obj('person', ObjectPosition.center, meters: meters),
-        ]);
+        final SceneAnnouncement? scene = announcer.compose(
+          detections: [_obj('person', ObjectPosition.center, meters: meters)],
+        );
         expect(scene!.sentences, isEmpty, reason: 'at $meters m');
         announcer.commit();
       }
@@ -360,9 +380,9 @@ void main() {
 
       // And it does not repeat itself on the frames after that.
       for (int frame = 0; frame < 20; frame++) {
-        final SceneAnnouncement? next = announcer.compose(detections: [
-          _obj('person', ObjectPosition.center, meters: 1.6),
-        ]);
+        final SceneAnnouncement? next = announcer.compose(
+          detections: [_obj('person', ObjectPosition.center, meters: 1.6)],
+        );
         expect(next!.sentences, isEmpty, reason: 'frame $frame');
         announcer.commit();
       }
@@ -372,9 +392,11 @@ void main() {
       final SceneAnnouncer announcer = SceneAnnouncer();
       _settle(announcer, [_obj('person', ObjectPosition.left, meters: 3.0)]);
 
-      final List<String> sentences = announcer.compose(detections: [
-        _obj('person', ObjectPosition.center, meters: 3.0),
-      ])!.sentences;
+      final List<String> sentences = announcer
+          .compose(
+            detections: [_obj('person', ObjectPosition.center, meters: 3.0)],
+          )!
+          .sentences;
       expect(sentences, ['Person detected, 3 meters ahead.']);
     });
 
@@ -385,11 +407,15 @@ void main() {
         _obj('chair', ObjectPosition.left, meters: 3.0),
       ]);
 
-      final List<String> sentences = announcer.compose(detections: [
-        _obj('person', ObjectPosition.center, meters: 2.0),
-        _obj('chair', ObjectPosition.left, meters: 3.0),
-        _obj('table', ObjectPosition.center, meters: 2.2),
-      ])!.sentences;
+      final List<String> sentences = announcer
+          .compose(
+            detections: [
+              _obj('person', ObjectPosition.center, meters: 2.0),
+              _obj('chair', ObjectPosition.left, meters: 3.0),
+              _obj('table', ObjectPosition.center, meters: 2.2),
+            ],
+          )!
+          .sentences;
       expect(sentences, ['Table detected, 2.2 meters ahead.']);
     });
 
@@ -417,16 +443,20 @@ void main() {
 
       // The chair disappears for a while.
       for (int frame = 0; frame < 8; frame++) {
-        announcer.compose(detections: [
-          _obj('person', ObjectPosition.center, meters: 2.0),
-        ]);
+        announcer.compose(
+          detections: [_obj('person', ObjectPosition.center, meters: 2.0)],
+        );
         announcer.commit();
       }
 
-      final List<String> back = announcer.compose(detections: [
-        _obj('person', ObjectPosition.center, meters: 2.0),
-        _obj('chair', ObjectPosition.left, meters: 3.0),
-      ])!.sentences;
+      final List<String> back = announcer
+          .compose(
+            detections: [
+              _obj('person', ObjectPosition.center, meters: 2.0),
+              _obj('chair', ObjectPosition.left, meters: 3.0),
+            ],
+          )!
+          .sentences;
       expect(back.length, 1);
       expect(back.single, contains('Chair detected'));
     });
@@ -455,10 +485,12 @@ void main() {
       _settle(announcer, scene);
 
       // The person suddenly walks close, but a hazard warning interrupts.
-      final SceneAnnouncement? alarm = announcer.compose(detections: [
-        _obj('person', ObjectPosition.center, meters: 0.8),
-        _obj('chair', ObjectPosition.left, meters: 3.0),
-      ]);
+      final SceneAnnouncement? alarm = announcer.compose(
+        detections: [
+          _obj('person', ObjectPosition.center, meters: 0.8),
+          _obj('chair', ObjectPosition.left, meters: 3.0),
+        ],
+      );
       expect(alarm!.sentences.length, 1);
       expect(alarm.sentences.single, contains('Person detected'));
       announcer.suppressPending();
@@ -518,9 +550,9 @@ void main() {
       expect(nav.pendingSentences, ['Chair detected, 2.4 meters ahead.']);
     });
 
-    test('an empty frame reports the clear path, not an object', () {
+    test('an empty frame does not claim a clear path', () {
       nav.decide(_clearPath(), []);
-      expect(nav.lastSpokenMessage, 'Path appears clear. Move forward.');
+      expect(nav.lastSpokenMessage, isEmpty);
       expect(nav.pendingSentences, isEmpty);
       expect(nav.announcementChanged, isFalse);
     });
@@ -548,7 +580,7 @@ void main() {
         ],
       );
       expect(nav.lastDecision, NavigationDecision.stop);
-      expect(nav.lastSpokenMessage, 'Stop. Person very close.');
+      expect(nav.lastSpokenMessage, "Stop. There's a person directly ahead.");
       expect(nav.pendingSentences, isEmpty);
       expect(nav.announcementChanged, isFalse);
     });
@@ -568,10 +600,14 @@ void main() {
         ),
         [person],
       );
-      expect(nav.lastSpokenMessage, 'Stop. Person very close.');
+      expect(nav.lastSpokenMessage, "Stop. There's a person directly ahead.");
 
-      nav.decide(_clearPath(), [_obj('chair', ObjectPosition.left, meters: 2.4)]);
-      expect(nav.pendingSentences, ['Chair detected, 2.4 meters to your left.']);
+      nav.decide(_clearPath(), [
+        _obj('chair', ObjectPosition.left, meters: 2.4),
+      ]);
+      expect(nav.pendingSentences, [
+        'Chair detected, 2.4 meters to your left.',
+      ]);
       nav.commitAnnouncement();
       expect(nav.announcementChanged, isFalse);
     });
@@ -593,31 +629,37 @@ void main() {
     });
 
     test('a meaningful move is offered, tiny wobble is not', () {
-      nav.decide(_clearPath(), [_obj('person', ObjectPosition.left, meters: 3.0)]);
+      nav.decide(_clearPath(), [
+        _obj('person', ObjectPosition.left, meters: 3.0),
+      ]);
       nav.commitAnnouncement();
 
-      nav.decide(_clearPath(), [_obj('person', ObjectPosition.left, meters: 2.9)]);
+      nav.decide(_clearPath(), [
+        _obj('person', ObjectPosition.left, meters: 2.9),
+      ]);
       expect(nav.announcementChanged, isFalse);
 
-      nav.decide(_clearPath(), [_obj('person', ObjectPosition.center, meters: 1.5)]);
+      nav.decide(_clearPath(), [
+        _obj('person', ObjectPosition.center, meters: 1.5),
+      ]);
       expect(nav.announcementChanged, isTrue);
       expect(nav.pendingSentences, ['Person detected, 1.5 meters ahead.']);
     });
 
     test('the category filter applies to every announced object', () {
-      nav.decide(
-        _clearPath(),
-        [
-          _obj('chair', ObjectPosition.left, meters: 2.4),
-          _obj('person', ObjectPosition.center, meters: 1.8),
-        ],
-        includeObject: (DetectedObject o) => o.className != 'person',
-      );
-      expect(nav.pendingSentences, ['Chair detected, 2.4 meters to your left.']);
+      nav.decide(_clearPath(), [
+        _obj('chair', ObjectPosition.left, meters: 2.4),
+        _obj('person', ObjectPosition.center, meters: 1.8),
+      ], includeObject: (DetectedObject o) => o.className != 'person');
+      expect(nav.pendingSentences, [
+        'Chair detected, 2.4 meters to your left.',
+      ]);
     });
 
     test('reset drops the pending sentences so STOP can never speak them', () {
-      nav.decide(_clearPath(), [_obj('chair', ObjectPosition.left, meters: 2.4)]);
+      nav.decide(_clearPath(), [
+        _obj('chair', ObjectPosition.left, meters: 2.4),
+      ]);
       expect(nav.pendingSentences.length, 1);
 
       nav.reset();

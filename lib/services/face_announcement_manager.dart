@@ -62,12 +62,14 @@ class FaceAnnouncementManager {
   /// Feed the current frame's recognition results; returns lines to speak.
   List<String> update(List<FaceOccurrence> occurrences, DateTime now) {
     _expire(now);
+    final matchedIds = <int>{};
 
     // Associate occurrences with existing tracks by nearest center distance.
     for (final occ in occurrences) {
       _FaceTrack? best;
       var bestDist = 0.35; // max association distance (normalized units)
       for (final track in _tracks) {
+        if (matchedIds.contains(track.id)) continue;
         final d = _dist(occ.cx, occ.cy, track.cx, track.cy);
         if (d < bestDist) {
           bestDist = d;
@@ -76,9 +78,11 @@ class FaceAnnouncementManager {
       }
 
       if (best == null) {
-        _tracks.add(_FaceTrack(_nextId++, occ.cx, occ.cy, now));
-        continue;
+        best = _FaceTrack(_nextId++, occ.cx, occ.cy, now);
+        _tracks.add(best);
       }
+
+      matchedIds.add(best.id);
 
       best.cx = occ.cx;
       best.cy = occ.cy;
@@ -109,15 +113,11 @@ class FaceAnnouncementManager {
 
       final key = '${track.confirmedIdentity}:${_positionOf(track).name}';
       final isChange =
-          track.lastAnnouncedKey != null &&
-          track.lastAnnouncedKey != key;
+          track.lastAnnouncedKey != null && track.lastAnnouncedKey != key;
       final isNew =
           track.lastAnnouncedKey == null && track.pendingVotes >= confirmFrames;
-      final cooldownElapsed =
-          now.difference(track.lastAnnouncedAt) >= announceCooldown;
-
-      if (!isChange && !isNew && !cooldownElapsed) {
-        continue; // unchanged identity+position, still inside cooldown
+      if (!isChange && !isNew) {
+        continue; // unchanged identity and position
       }
 
       final unknown = track.confirmedUnknown;
@@ -130,7 +130,8 @@ class FaceAnnouncementManager {
           unknown: unknown,
           similarity: track.confirmedSimilarity,
           position: _positionOf(track),
-          message: (track.confirmedName ?? 'Unknown person') +
+          message:
+              (track.confirmedName ?? 'Unknown person') +
               ' is ' +
               _locationOf(_positionOf(track)) +
               '.',

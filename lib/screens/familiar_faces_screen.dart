@@ -461,9 +461,7 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
                   similarity: ml.similarity,
                 );
         } else {
-          final emb = _recognition.generateEmbedding(face);
-          if (emb == null) continue;
-          match = _recognition.identify(emb, people);
+          match = _recognition.identifyFace(face, people);
         }
 
         final occ = FaceOccurrence(

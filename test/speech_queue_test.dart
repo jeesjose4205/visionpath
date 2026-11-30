@@ -2,6 +2,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:visionpath/services/speech_queue.dart';
 
 void main() {
+  test('semantic keys, priorities, expiry and bounded queue are enforced', () {
+    var now = DateTime.utc(2026);
+    final queue = SpeechQueue(clock: () => now, maxPending: 2);
+    expect(
+      queue.add(
+        'Chair on the left',
+        semanticKey: 'chair:1',
+        priority: 1,
+        expiresAt: now.add(const Duration(seconds: 1)),
+      ),
+      isTrue,
+    );
+    expect(
+      queue.add('There is a chair on the left', semanticKey: 'chair:1'),
+      isFalse,
+    );
+    expect(
+      queue.add('Search update', semanticKey: 'search', priority: 3),
+      isTrue,
+    );
+    expect(queue.pending, ['Search update', 'Chair on the left']);
+    expect(queue.add('Low priority', priority: 0), isFalse);
+    now = now.add(const Duration(seconds: 2));
+    expect(queue.takeNext(), 'Search update');
+    queue.finishCurrent();
+    expect(queue.takeNext(), isNull);
+  });
+
+  test('active speech reports expiry while initialization is pending', () {
+    var now = DateTime.utc(2026);
+    final queue = SpeechQueue(clock: () => now);
+    queue.add(
+      'Old observation',
+      expiresAt: now.add(const Duration(seconds: 1)),
+    );
+    expect(queue.takeNext(), 'Old observation');
+    now = now.add(const Duration(seconds: 2));
+    expect(queue.activeExpired, isTrue);
+  });
   group('speech queue: ordering', () {
     test('starts idle with nothing pending', () {
       final SpeechQueue queue = SpeechQueue();
@@ -94,8 +133,7 @@ void main() {
       expect(queue.add(sentence), isTrue);
     });
 
-    test('the queue keeps distinct sentences in order, without duplicates',
-        () {
+    test('the queue keeps distinct sentences in order, without duplicates', () {
       final SpeechQueue queue = SpeechQueue();
       final List<String> sentences = [
         'Person detected, 2.1 meters ahead.',

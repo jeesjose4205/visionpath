@@ -45,21 +45,22 @@ dependency_overrides:
 flutter:
   uses-material-design: true
   assets:
-    # Directory entry (not per-file) so the currency note detector model and its
-    # optional label sidecar are bundled the moment they are dropped into
-    # assets/ml, without a pubspec edit that would fail the build while the
-    # model is still absent.
-    #
-    # Currency Recognition expects exactly these files (see
-    # lib/services/currency_recognition_service.dart and
-    # lib/services/currency_detector.dart):
-    #   assets/ml/currency_notes_yolo.tflite       YOLOv10n note detector,
-    #                                              input [1,640,640,3] float32
-    #                                              NHWC RGB /255, output
-    #                                              [1,300,6] xyxy(0..1)+conf+cls
-    #   assets/ml/currency_notes_yolo_labels.txt   optional, one class per line,
-    #                                              order must match the model
-    # Face models already in this folder (scrfd_640.tflite etc.) are unrelated
-    # and must not be renamed to look like currency models.
-    - assets/ml/
+    # Explicit list prevents the research-only Places365 weights from being
+    # packaged on any platform while their redistribution terms are unclear.
+    # Newly added optional models must be registered here deliberately.
+    - assets/ml/ade20k_class_mapping.csv
+    - assets/ml/arcface_w600k_mbf.tflite
+    - assets/ml/currency_banknote.tflite
+    - assets/ml/currency_coin.tflite
+    - assets/ml/currency_notes_yolo.tflite
+    - assets/ml/currency_notes_yolo_labels.txt
+    - assets/ml/deeplab_ade20k32.tflite
+    - assets/ml/deeplab_ade20k32_LICENSE.txt
+    - assets/ml/midas_LICENSE.txt
+    - assets/ml/midas_v21_small.tflite
+    - assets/ml/mobilefacenet.tflite
+    - assets/ml/places365_labels.txt
+    - assets/ml/places365_LICENSE.txt
+    - assets/ml/places365_NOTICE.txt
+    - assets/ml/scrfd_640.tflite
     - assets/models/vosk-model-small-en-us-0.15.zip

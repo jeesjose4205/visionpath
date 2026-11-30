@@ -9,6 +9,7 @@ import 'package:visionpath/services/face_recognition_service.dart';
 DetectedFace _face({
   double leftEyeX = 0.42,
   double rightEyeX = 0.58,
+  double eyeY = 0.40,
   double noseX = 0.50,
   double noseY = 0.50,
   double mouthLX = 0.45,
@@ -16,24 +17,23 @@ DetectedFace _face({
   double mouthY = 0.58,
   double earLX = 0.28,
   double earRX = 0.72,
+  double earY = 0.42,
   double yaw = 0,
   double roll = 0,
   Rect? box,
 }) {
-  final b =
-      box ??
-      const Rect.fromLTRB(0.22, 0.26, 0.78, 0.78);
+  final b = box ?? const Rect.fromLTRB(0.22, 0.26, 0.78, 0.78);
   return DetectedFace(
     boundingBox: b,
     yawDegrees: yaw,
     rollDegrees: roll,
-    leftEye: FaceLandmarkPoint(leftEyeX, 0.40),
-    rightEye: FaceLandmarkPoint(rightEyeX, 0.40),
+    leftEye: FaceLandmarkPoint(leftEyeX, eyeY),
+    rightEye: FaceLandmarkPoint(rightEyeX, eyeY),
     noseBase: FaceLandmarkPoint(noseX, noseY),
     mouthLeft: FaceLandmarkPoint(mouthLX, mouthY),
     mouthRight: FaceLandmarkPoint(mouthRX, mouthY),
-    leftEar: FaceLandmarkPoint(earLX, 0.42),
-    rightEar: FaceLandmarkPoint(earRX, 0.42),
+    leftEar: FaceLandmarkPoint(earLX, earY),
+    rightEar: FaceLandmarkPoint(earRX, earY),
   );
 }
 
@@ -67,6 +67,51 @@ void main() {
   final service = FaceRecognitionService();
 
   group('geometric embedding', () {
+    test('geometric versions preserve legacy templates and reject unknown versions', () {
+      final face = _face(roll: 12);
+      final oldEmbedding = service.generateEmbedding(
+        face,
+        version: FaceRecognitionService.geometricLegacy,
+      )!;
+      final newEmbedding = service.generateEmbedding(face)!;
+      FamiliarFace person(String id, List<double> embedding, String? model) =>
+          FamiliarFace(
+            id: id,
+            name: id,
+            embedding: embedding,
+            sampleCount: 1,
+            createdAt: 0,
+            model: model,
+          );
+      final oldRecord = person('legacy', oldEmbedding, null);
+      final newRecord = person(
+        'new',
+        newEmbedding,
+        FaceRecognitionService.geometricV2,
+      );
+      expect(service.identifyFace(face, [oldRecord]).personId, 'legacy');
+      expect(service.identifyFace(face, [newRecord]).personId, 'new');
+      expect(
+        service.identify(oldEmbedding, [
+          newRecord,
+        ], version: FaceRecognitionService.geometricLegacy).isKnown,
+        isFalse,
+      );
+      expect(
+        service.identify(newEmbedding, [
+          oldRecord,
+        ], version: FaceRecognitionService.geometricV2).isKnown,
+        isFalse,
+      );
+      expect(
+        service.identifyFace(face, [
+          person('other', newEmbedding, 'unknown-version'),
+        ]).isKnown,
+        isFalse,
+      );
+      expect(oldRecord.model, isNull);
+      expect(oldRecord.embedding, oldEmbedding);
+    });
     test('is unit length and deterministic', () {
       final a = service.generateEmbedding(_face())!;
       final b = service.generateEmbedding(_face())!;
@@ -83,7 +128,20 @@ void main() {
       final a = service.generateEmbedding(_face())!;
       final shiftedBox = const Rect.fromLTRB(0.25, 0.28, 0.81, 0.80);
       final shifted = service.generateEmbedding(
-        _face(box: shiftedBox),
+        _face(
+          box: shiftedBox,
+          leftEyeX: .45,
+          rightEyeX: .61,
+          eyeY: .42,
+          noseX: .53,
+          noseY: .52,
+          mouthLX: .48,
+          mouthRX: .58,
+          mouthY: .60,
+          earLX: .31,
+          earRX: .75,
+          earY: .44,
+        ),
       )!;
       expect(service.cosineSimilarity(a, shifted), closeTo(1.0, 1e-6));
     });
@@ -104,6 +162,7 @@ void main() {
         _face(
           leftEyeX: scale(const Offset(0.42, 0.40)).dx,
           rightEyeX: scale(const Offset(0.58, 0.40)).dx,
+          eyeY: scale(const Offset(0.42, 0.40)).dy,
           noseX: scale(const Offset(0.50, 0.50)).dx,
           noseY: scale(const Offset(0.50, 0.50)).dy,
           mouthLX: scale(const Offset(0.45, 0.58)).dx,
@@ -111,6 +170,7 @@ void main() {
           mouthY: scale(const Offset(0.45, 0.58)).dy,
           earLX: scale(const Offset(0.28, 0.42)).dx,
           earRX: scale(const Offset(0.72, 0.42)).dx,
+          earY: scale(const Offset(0.28, 0.42)).dy,
           box: sb,
         ),
       )!;
@@ -133,24 +193,40 @@ void main() {
       final a = service.generateEmbedding(_face())!;
       final r = service.generateEmbedding(
         DetectedFace(
-          boundingBox: _rotatedRect(const Rect.fromLTRB(0.22, 0.26, 0.78, 0.78), deg),
+          boundingBox: _rotatedRect(
+            const Rect.fromLTRB(0.22, 0.26, 0.78, 0.78),
+            deg,
+          ),
           yawDegrees: 0,
           rollDegrees: deg,
-          leftEye: FaceLandmarkPoint(rot(const Offset(0.42, 0.40)).dx,
-              rot(const Offset(0.42, 0.40)).dy),
-          rightEye: FaceLandmarkPoint(rot(const Offset(0.58, 0.40)).dx,
-              rot(const Offset(0.58, 0.40)).dy),
+          leftEye: FaceLandmarkPoint(
+            rot(const Offset(0.42, 0.40)).dx,
+            rot(const Offset(0.42, 0.40)).dy,
+          ),
+          rightEye: FaceLandmarkPoint(
+            rot(const Offset(0.58, 0.40)).dx,
+            rot(const Offset(0.58, 0.40)).dy,
+          ),
           noseBase: FaceLandmarkPoint(
-              rot(const Offset(0.50, 0.50)).dx,
-              rot(const Offset(0.50, 0.50)).dy),
-          mouthLeft: FaceLandmarkPoint(rot(const Offset(0.45, 0.58)).dx,
-              rot(const Offset(0.45, 0.58)).dy),
-          mouthRight: FaceLandmarkPoint(rot(const Offset(0.55, 0.58)).dx,
-              rot(const Offset(0.55, 0.58)).dy),
-          leftEar: FaceLandmarkPoint(rot(const Offset(0.28, 0.42)).dx,
-              rot(const Offset(0.28, 0.42)).dy),
-          rightEar: FaceLandmarkPoint(rot(const Offset(0.72, 0.42)).dx,
-              rot(const Offset(0.72, 0.42)).dy),
+            rot(const Offset(0.50, 0.50)).dx,
+            rot(const Offset(0.50, 0.50)).dy,
+          ),
+          mouthLeft: FaceLandmarkPoint(
+            rot(const Offset(0.45, 0.58)).dx,
+            rot(const Offset(0.45, 0.58)).dy,
+          ),
+          mouthRight: FaceLandmarkPoint(
+            rot(const Offset(0.55, 0.58)).dx,
+            rot(const Offset(0.55, 0.58)).dy,
+          ),
+          leftEar: FaceLandmarkPoint(
+            rot(const Offset(0.28, 0.42)).dx,
+            rot(const Offset(0.28, 0.42)).dy,
+          ),
+          rightEar: FaceLandmarkPoint(
+            rot(const Offset(0.72, 0.42)).dx,
+            rot(const Offset(0.72, 0.42)).dy,
+          ),
         ),
       )!;
       expect(service.cosineSimilarity(a, r), greaterThanOrEqualTo(0.95));
@@ -183,17 +259,17 @@ void main() {
           earRX: 0.69,
         ),
       )!;
-      expect(service.cosineSimilarity(motherEmb, otherEmb),
-          lessThan(service.similarityThreshold));
+      expect(
+        service.cosineSimilarity(motherEmb, otherEmb),
+        lessThan(service.similarityThreshold),
+      );
       final miss = service.identify(otherEmb, [mother]);
       expect(miss.isKnown, isFalse);
     });
 
     test('mean embedding is a stable unit-length representative', () {
       final s1 = service.generateEmbedding(_face())!;
-      final s2 = service.generateEmbedding(
-        _face(noseX: 0.50, mouthRX: 0.57),
-      )!;
+      final s2 = service.generateEmbedding(_face(noseX: 0.50, mouthRX: 0.57))!;
       final mean = service.meanEmbedding([s1, s2])!;
       double norm = 0;
       for (final v in mean) {

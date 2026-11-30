@@ -32,6 +32,8 @@ class NavigationService with ChangeNotifier {
   NavigationDecision _lastDecision = NavigationDecision.forward;
   String _lastReason = '';
   String _lastSpokenMessage = '';
+  DetectedObject? _spokenBlocker;
+  DetectedObject? get spokenBlocker => _spokenBlocker;
 
   /// Builds the multi-object sentence and remembers what was already said.
   final SceneAnnouncer _announcer = SceneAnnouncer();
@@ -102,11 +104,31 @@ class NavigationService with ChangeNotifier {
     bool Function(DetectedObject object)? includeObject,
   }) {
     String reason = '';
-    final NavigationDecision decision =
-        _computeDecision(path, objects, outReason: (r) => reason = r);
+    final NavigationDecision decision = _computeDecision(
+      path,
+      objects,
+      outReason: (r) => reason = r,
+    );
 
-    final String spoken =
-        _spokenMessage(decision, path.primaryBlocker, objects, includeObject);
+    DetectedObject? spokenBlocker = path.primaryBlocker;
+    if (decision == NavigationDecision.stop) {
+      // The object that triggered the immediate danger check can differ from
+      // the path's selected blocker. Name that central, very-near detection.
+      final immediate = objects.where(
+        (object) =>
+            object.proximity == ProximityLevel.veryNear &&
+            object.centerX >= 0.30 &&
+            object.centerX <= 0.70,
+      );
+      if (immediate.isNotEmpty) spokenBlocker = immediate.first;
+    }
+    _spokenBlocker = spokenBlocker;
+    final String spoken = _spokenMessage(
+      decision,
+      spokenBlocker,
+      objects,
+      includeObject,
+    );
 
     if (decision != _lastDecision || spoken != _lastSpokenMessage) {
       print('NAVIGATION_DECISION: $decision | $spoken | $reason');
@@ -125,8 +147,9 @@ class NavigationService with ChangeNotifier {
 
   NavigationDecision _computeDecision(
     PathAnalysisResult path,
-    List<DetectedObject> objects,
-    {required void Function(String) outReason}) {
+    List<DetectedObject> objects, {
+    required void Function(String) outReason,
+  }) {
     if (path.analysis == PathAnalysis.clear) {
       outReason('No obstacles detected in the walking path.');
       return NavigationDecision.forward;
@@ -155,15 +178,17 @@ class NavigationService with ChangeNotifier {
 
     final ObjectPosition blockerPos =
         blocker.position ?? ObjectPosition.fromCenterX(blocker.centerX);
-    final ProximityLevel proximity =
-        blocker.proximity ?? ProximityLevel.far;
+    final ProximityLevel proximity = blocker.proximity ?? ProximityLevel.far;
 
     // 2. Close obstacles demand caution.
     if (proximity == ProximityLevel.veryNear) {
-      outReason('${blocker.displayName} on your ${blockerPos.label.toLowerCase()} is very close.');
+      outReason(
+        '${blocker.displayName} on your ${blockerPos.label.toLowerCase()} is very close.',
+      );
       return NavigationDecision.slow;
     }
-    if (proximity == ProximityLevel.near && blockerPos == ObjectPosition.center) {
+    if (proximity == ProximityLevel.near &&
+        blockerPos == ObjectPosition.center) {
       outReason('${blocker.displayName} is close and directly ahead.');
       return NavigationDecision.slow;
     }
@@ -174,20 +199,26 @@ class NavigationService with ChangeNotifier {
         outReason('Path appears clear.');
         return NavigationDecision.forward;
       case PathAnalysis.obstacleLeft:
-        outReason('${blocker.displayName} on the left; right side appears free.');
+        outReason(
+          '${blocker.displayName} on the left; right side appears free.',
+        );
         return path.rightMargin >= path.leftMargin
             ? NavigationDecision.right
             : NavigationDecision.forward;
       case PathAnalysis.obstacleRight:
-        outReason('${blocker.displayName} on the right; left side appears free.');
+        outReason(
+          '${blocker.displayName} on the right; left side appears free.',
+        );
         return path.leftMargin >= path.rightMargin
             ? NavigationDecision.left
             : NavigationDecision.forward;
       case PathAnalysis.obstacleCenter:
         final bool goLeft = path.leftMargin >= path.rightMargin;
-        outReason(goLeft
-            ? '${blocker.displayName} directly ahead; left side appears free.'
-            : '${blocker.displayName} directly ahead; right side appears free.');
+        outReason(
+          goLeft
+              ? '${blocker.displayName} directly ahead; left side appears free.'
+              : '${blocker.displayName} directly ahead; right side appears free.',
+        );
         return goLeft ? NavigationDecision.left : NavigationDecision.right;
     }
   }
@@ -230,48 +261,47 @@ class NavigationService with ChangeNotifier {
 
   /// Urgent obstacle line: names the real class, never a generic word when
   /// the model knows what it saw.
-  String _safetyMessage(
-    NavigationDecision decision,
-    DetectedObject? blocker,
-  ) {
-    final String label = blocker?.displayName ?? 'Object';
-    final String distance = blocker?.distanceValueText ?? '';
-    switch (decision) {
-      case NavigationDecision.forward:
-        return 'Path appears clear. Move forward.';
-      case NavigationDecision.left:
-        return distance.isEmpty
-            ? '$label ahead. Move slightly left.'
-            : '$label ahead, $distance. Move slightly left.';
-      case NavigationDecision.right:
-        return distance.isEmpty
-            ? '$label ahead. Move slightly right.'
-            : '$label ahead, $distance. Move slightly right.';
-      case NavigationDecision.slow:
-        return distance.isEmpty
-            ? '$label ahead. Slow down.'
-            : '$label ahead, $distance. Slow down.';
-      case NavigationDecision.stop:
-        return blocker == null
-            ? 'Stop. Obstacle very close.'
-            : 'Stop. $label very close.';
+  String _safetyMessage(NavigationDecision decision, DetectedObject? blocker) {
+    if (decision == NavigationDecision.stop) {
+      final label = blocker?.className.trim().toLowerCase();
+      if (label == null ||
+          label.isEmpty ||
+          label == 'obstacle' ||
+          blocker!.confidence <= 0) {
+        return 'Stop. Possible obstacle directly ahead.';
+      }
+      final article = RegExp(r'^[aeiou]').hasMatch(label) ? 'an' : 'a';
+      final position =
+          blocker.position ?? ObjectPosition.fromCenterX(blocker.centerX);
+      final where = switch (position) {
+        ObjectPosition.left => 'on your left',
+        ObjectPosition.center => 'directly ahead',
+        ObjectPosition.right => 'on your right',
+      };
+      return "Stop. There's $article $label $where.";
     }
+    final label = blocker?.className.toLowerCase();
+    if (label == null ||
+        label.isEmpty ||
+        label == 'obstacle' ||
+        blocker!.confidence <= 0) {
+      return 'Be careful. There may be an obstacle nearby.';
+    }
+    final article = RegExp(r'^[aeiou]').hasMatch(label) ? 'an' : 'a';
+    final position =
+        blocker.position ?? ObjectPosition.fromCenterX(blocker.centerX);
+    final where = switch (position) {
+      ObjectPosition.left => 'on your left',
+      ObjectPosition.center => 'directly ahead',
+      ObjectPosition.right => 'on your right',
+    };
+    return "Be careful, there's $article $label $where.";
   }
 
-  /// Wording when the frame holds no identifiable object at all: report the
-  /// path, never invent an object.
   String _clearOrDetourMessage(
     NavigationDecision decision,
     DetectedObject? blocker,
-  ) {
-    if (decision == NavigationDecision.forward) {
-      return 'Path appears clear. Move forward.';
-    }
-    final String label = blocker?.displayName ?? 'Object';
-    return decision == NavigationDecision.left
-        ? 'Move slightly left. $label ahead.'
-        : 'Move slightly right. $label ahead.';
-  }
+  ) => '';
 
   /// One compact block per announcement change (never per camera frame), so
   /// the log stays readable while a run is being diagnosed.
@@ -295,6 +325,7 @@ class NavigationService with ChangeNotifier {
     _lastDecision = NavigationDecision.forward;
     _lastReason = '';
     _lastSpokenMessage = '';
+    _spokenBlocker = null;
     // A stopped run leaves nobody listening, so the next run must not inherit a
     // mute that was only meant for a press-and-hold.
     _sceneVoiceMuted = false;

@@ -59,6 +59,9 @@ void main() {
           onTick: ticks.add,
         )..pointerDown(_downEvent());
 
+        // The confirmation hold precedes the configured countdown.
+        await Future<void>.delayed(SosHoldController.holdConfirmation);
+
         for (int i = 0; i < seconds - 1; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 1100));
         }

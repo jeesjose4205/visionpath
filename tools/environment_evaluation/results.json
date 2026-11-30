@@ -1,0 +1,386 @@
+[
+  {
+    "file": "corridor_0.jpg",
+    "candidate_group": "corridor",
+    "scene_top3": [
+      [
+        "/a/arcade",
+        0.5294
+      ],
+      [
+        "/c/corridor",
+        0.1281
+      ],
+      [
+        "/p/parking_garage/indoor",
+        0.0418
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.131,
+    "right_wall": 0.243,
+    "mid_floor": 0.0,
+    "lower_surface": 0.598,
+    "door_fraction": 0.0
+  },
+  {
+    "file": "corridor_1.jpg",
+    "candidate_group": "corridor",
+    "scene_top3": [
+      [
+        "/b/ballroom",
+        0.3017
+      ],
+      [
+        "/c/corridor",
+        0.2354
+      ],
+      [
+        "/e/entrance_hall",
+        0.1594
+      ]
+    ],
+    "passage_pattern": true,
+    "left_wall": 0.609,
+    "right_wall": 0.557,
+    "mid_floor": 0.312,
+    "lower_surface": 0.838,
+    "door_fraction": 0.028
+  },
+  {
+    "file": "corridor_2.jpg",
+    "candidate_group": "corridor",
+    "scene_top3": [
+      [
+        "/j/jail_cell",
+        0.6974
+      ],
+      [
+        "/c/corridor",
+        0.1051
+      ],
+      [
+        "/a/arcade",
+        0.0544
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.675,
+    "right_wall": 0.819,
+    "mid_floor": 0.01,
+    "lower_surface": 0.753,
+    "door_fraction": 0.104
+  },
+  {
+    "file": "corridor_3.jpg",
+    "candidate_group": "corridor",
+    "scene_top3": [
+      [
+        "/a/arcade",
+        0.4017
+      ],
+      [
+        "/c/corridor",
+        0.1644
+      ],
+      [
+        "/a/arch",
+        0.1294
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.768,
+    "right_wall": 1.0,
+    "mid_floor": 0.0,
+    "lower_surface": 0.503,
+    "door_fraction": 0.007
+  },
+  {
+    "file": "room_0.jpg",
+    "candidate_group": "room",
+    "scene_top3": [
+      [
+        "/o/oast_house",
+        0.1462
+      ],
+      [
+        "/s/schoolhouse",
+        0.1409
+      ],
+      [
+        "/c/courthouse",
+        0.1139
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.0,
+    "right_wall": 0.0,
+    "mid_floor": 0.0,
+    "lower_surface": 0.158,
+    "door_fraction": 0.0
+  },
+  {
+    "file": "room_1.jpg",
+    "candidate_group": "room",
+    "scene_top3": [
+      [
+        "/a/amusement_arcade",
+        0.2828
+      ],
+      [
+        "/c/church/indoor",
+        0.2103
+      ],
+      [
+        "/a/art_gallery",
+        0.092
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.99,
+    "right_wall": 0.792,
+    "mid_floor": 0.011,
+    "lower_surface": 0.001,
+    "door_fraction": 0.014
+  },
+  {
+    "file": "room_2.jpg",
+    "candidate_group": "room",
+    "scene_top3": [
+      [
+        "/a/arch",
+        0.3384
+      ],
+      [
+        "/e/entrance_hall",
+        0.2655
+      ],
+      [
+        "/t/throne_room",
+        0.0611
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.359,
+    "right_wall": 0.367,
+    "mid_floor": 0.0,
+    "lower_surface": 0.0,
+    "door_fraction": 0.0
+  },
+  {
+    "file": "room_3.jpg",
+    "candidate_group": "room",
+    "scene_top3": [
+      [
+        "/s/sushi_bar",
+        0.2912
+      ],
+      [
+        "/c/church/indoor",
+        0.0524
+      ],
+      [
+        "/m/mezzanine",
+        0.0431
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.075,
+    "right_wall": 0.561,
+    "mid_floor": 0.005,
+    "lower_surface": 0.041,
+    "door_fraction": 0.136
+  },
+  {
+    "file": "office_0.jpg",
+    "candidate_group": "office",
+    "scene_top3": [
+      [
+        "/a/archive",
+        0.5244
+      ],
+      [
+        "/b/barndoor",
+        0.3527
+      ],
+      [
+        "/s/slum",
+        0.0196
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.01,
+    "right_wall": 0.071,
+    "mid_floor": 0.097,
+    "lower_surface": 0.079,
+    "door_fraction": 0.183
+  },
+  {
+    "file": "office_1.jpg",
+    "candidate_group": "office",
+    "scene_top3": [
+      [
+        "/d/doorway/outdoor",
+        0.3455
+      ],
+      [
+        "/t/ticket_booth",
+        0.1325
+      ],
+      [
+        "/t/throne_room",
+        0.0938
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.498,
+    "right_wall": 0.618,
+    "mid_floor": 0.0,
+    "lower_surface": 0.0,
+    "door_fraction": 0.253
+  },
+  {
+    "file": "office_2.jpg",
+    "candidate_group": "office",
+    "scene_top3": [
+      [
+        "/f/fabric_store",
+        0.197
+      ],
+      [
+        "/t/throne_room",
+        0.0589
+      ],
+      [
+        "/a/artists_loft",
+        0.0465
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.6,
+    "right_wall": 0.745,
+    "mid_floor": 0.0,
+    "lower_surface": 0.011,
+    "door_fraction": 0.151
+  },
+  {
+    "file": "office_3.jpg",
+    "candidate_group": "office",
+    "scene_top3": [
+      [
+        "/s/storage_room",
+        0.3762
+      ],
+      [
+        "/a/archive",
+        0.3359
+      ],
+      [
+        "/o/office_cubicles",
+        0.0683
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.79,
+    "right_wall": 0.408,
+    "mid_floor": 0.0,
+    "lower_surface": 0.0,
+    "door_fraction": 0.004
+  },
+  {
+    "file": "door_0.jpg",
+    "candidate_group": "door",
+    "scene_top3": [
+      [
+        "/i/ice_floe",
+        0.1966
+      ],
+      [
+        "/i/ice_shelf",
+        0.0923
+      ],
+      [
+        "/s/server_room",
+        0.0684
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.934,
+    "right_wall": 0.78,
+    "mid_floor": 0.0,
+    "lower_surface": 0.067,
+    "door_fraction": 0.057
+  },
+  {
+    "file": "door_1.jpg",
+    "candidate_group": "door",
+    "scene_top3": [
+      [
+        "/d/desert/vegetation",
+        0.1329
+      ],
+      [
+        "/f/fire_escape",
+        0.0869
+      ],
+      [
+        "/c/construction_site",
+        0.0826
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.048,
+    "right_wall": 0.0,
+    "mid_floor": 0.0,
+    "lower_surface": 0.006,
+    "door_fraction": 0.002
+  },
+  {
+    "file": "door_2.jpg",
+    "candidate_group": "door",
+    "scene_top3": [
+      [
+        "/d/doorway/outdoor",
+        0.467
+      ],
+      [
+        "/b/barndoor",
+        0.3016
+      ],
+      [
+        "/r/railroad_track",
+        0.1316
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.0,
+    "right_wall": 0.0,
+    "mid_floor": 0.0,
+    "lower_surface": 0.0,
+    "door_fraction": 0.002
+  },
+  {
+    "file": "door_3.jpg",
+    "candidate_group": "door",
+    "scene_top3": [
+      [
+        "/d/doorway/outdoor",
+        0.6987
+      ],
+      [
+        "/b/barndoor",
+        0.1748
+      ],
+      [
+        "/t/ticket_booth",
+        0.0493
+      ]
+    ],
+    "passage_pattern": false,
+    "left_wall": 0.0,
+    "right_wall": 0.0,
+    "mid_floor": 0.0,
+    "lower_surface": 0.179,
+    "door_fraction": 0.06
+  }
+]

@@ -144,8 +144,7 @@ class SceneAnnouncer {
   SceneAnnouncement? get pending => _pending;
 
   /// One complete sentence per object that needs to be spoken right now.
-  List<String> get pendingSentences =>
-      _pending?.sentences ?? const <String>[];
+  List<String> get pendingSentences => _pending?.sentences ?? const <String>[];
 
   /// Mark the current state as announced.
   ///
@@ -211,13 +210,17 @@ class SceneAnnouncer {
     // identities stay continuous, but only speak identified objects.
     final List<_Track> matched = _associate(relevant);
 
-    final List<_Track> spoken = matched.where((_Track t) => !t.isGhost).toList();
-    if (spoken.isEmpty) {
-      // An unidentified obstacle is still worth one line when nothing else is
-      // in the frame; the depth pipeline only creates it when a real,
-      // unnameable hazard blocked the path.
-      spoken.addAll(matched.where((_Track t) => t.isGhost));
-    }
+    // Suppress a ghost only when a recent identified track overlaps it.
+    // A separate unidentified hazard remains eligible for announcement.
+    final List<_Track> spoken = matched.where((_Track t) {
+      if (!t.isGhost) return true;
+      return !_tracks.any(
+        (_Track known) =>
+            !known.isGhost &&
+            known.missedFrames <= 2 &&
+            _iou(known.box, t.box) >= iouMatchThreshold,
+      );
+    }).toList();
     if (spoken.isEmpty) {
       _pending = null;
       return null;
@@ -227,8 +230,9 @@ class SceneAnnouncer {
 
     // The full current scene (used as the "already told" state), then the
     // capped slice of objects that actually changed and need a sentence.
-    final List<SceneSlot> allSlots =
-        spoken.map(_slotFor).toList(growable: false);
+    final List<SceneSlot> allSlots = spoken
+        .map(_slotFor)
+        .toList(growable: false);
     final List<SceneSlot> changedSlots = <SceneSlot>[];
     final List<DetectedObject> changedMembers = <DetectedObject>[];
     for (int i = 0; i < allSlots.length; i++) {
@@ -400,7 +404,7 @@ class SceneAnnouncer {
       final int blockerOrder = blockerRank(b).compareTo(blockerRank(a));
       if (blockerOrder != 0) return blockerOrder;
 
-      final int danger = _dangerRank(a.object).compareTo(_dangerRank(b.object));
+      final int danger = _dangerRank(b.object).compareTo(_dangerRank(a.object));
       if (danger != 0) return danger;
 
       // An object with no depth reading cannot be ranked by distance, so it
@@ -455,7 +459,13 @@ class SceneAnnouncer {
     final String where = _positionPhrase(slot.position);
     final double? meters = slot.meters;
 
-    if (meters == null) return '${slot.label} detected $where.';
+    if (meters == null) {
+      final label = slot.label.toLowerCase();
+      if (label == 'obstacle')
+        return "Be careful, there's a possible obstacle $where.";
+      final article = RegExp(r'^[aeiou]').hasMatch(label) ? 'an' : 'a';
+      return "There's $article $label $where.";
+    }
     final String value = _spokenMeters(meters);
     final String unit = value == '1' ? 'meter' : 'meters';
     return '${slot.label} detected, $value $unit $where.';
@@ -527,7 +537,7 @@ class _Track {
     _smoothed = _smoothed == null
         ? measured
         : SceneAnnouncer.smoothingAlpha * measured +
-            (1 - SceneAnnouncer.smoothingAlpha) * _smoothed!;
+              (1 - SceneAnnouncer.smoothingAlpha) * _smoothed!;
   }
 
   /// A distance is only ever taken from the depth system, never invented.

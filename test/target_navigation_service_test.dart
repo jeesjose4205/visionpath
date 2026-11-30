@@ -30,7 +30,9 @@ DetectedObject _obj(
 void main() {
   group('target command parsing', () {
     test('"find a chair" starts a chair search', () {
-      final TargetCommand c = TargetNavigationService.parseCommand('Find a chair');
+      final TargetCommand c = TargetNavigationService.parseCommand(
+        'Find a chair',
+      );
       expect(c.kind, TargetCommandKind.start);
       expect(c.className, 'chair');
       expect(c.classes, contains('chair'));
@@ -73,13 +75,15 @@ void main() {
     });
 
     test('multi-word classes never collapse to their first word', () {
-      final TargetCommand hotdog =
-          TargetNavigationService.parseCommand('find a hot dog');
+      final TargetCommand hotdog = TargetNavigationService.parseCommand(
+        'find a hot dog',
+      );
       expect(hotdog.className, 'hot dog');
       expect(hotdog.classes, isNot(contains('dog')));
 
-      final TargetCommand plant =
-          TargetNavigationService.parseCommand('find the potted plant');
+      final TargetCommand plant = TargetNavigationService.parseCommand(
+        'find the potted plant',
+      );
       expect(plant.className, 'potted plant');
     });
 
@@ -138,10 +142,7 @@ void main() {
 
     test('a bare stop word never reads as an object request', () {
       // "Stop" must cancel, not be mined for a target noun.
-      expect(
-        TargetNavigationService.parseCommand('stop').phrase,
-        isEmpty,
-      );
+      expect(TargetNavigationService.parseCommand('stop').phrase, isEmpty);
       // A longer sentence that merely contains a stop word is left alone, so
       // an ordinary request is not swallowed by the cancel patterns.
       for (final String phrase in [
@@ -217,6 +218,14 @@ void main() {
       service.setPipelineActive(true, runId: 7);
     });
 
+    test('user can explicitly complete a search without inferred arrival', () {
+      expect(service.handleCommand('find a chair'), isTrue);
+      service.drainMessages();
+      expect(service.handleCommand("I've found it"), isTrue);
+      expect(service.isActive, isFalse);
+      expect(service.drainMessages(), ['Search complete for Chair.']);
+    });
+
     void frame(
       List<DetectedObject> detections, {
       NavigationDecision decision = NavigationDecision.forward,
@@ -233,10 +242,7 @@ void main() {
       final TargetNavigationService idle = TargetNavigationService();
       expect(idle.handleCommand('find a chair'), isTrue);
       expect(idle.isActive, isFalse);
-      expect(
-        idle.drainMessages().single,
-        startsWith('Start navigation first'),
-      );
+      expect(idle.drainMessages().single, startsWith('Start navigation first'));
     });
 
     test('a request starts a session and acknowledges it', () {
@@ -246,10 +252,7 @@ void main() {
       expect(service.targetName, 'Chair');
       expect(service.targetClasses, {'chair'});
       expect(service.sessionId, 1);
-      expect(
-        service.drainMessages().single,
-        'Searching for a Chair.',
-      );
+      expect(service.drainMessages().single, 'Searching for a Chair.');
       expect(service.drainMessages(), isEmpty);
     });
 
@@ -290,10 +293,7 @@ void main() {
       service.drainMessages();
       frame([_obj('chair', position: ObjectPosition.left)]);
       frame([_obj('chair', position: ObjectPosition.left)]);
-      expect(
-        service.drainMessages().single,
-        'Chair detected, to your left.',
-      );
+      expect(service.drainMessages().single, 'Chair detected, to your left.');
     });
 
     test('follows the nearest target when several are visible', () {
@@ -338,7 +338,7 @@ void main() {
       frame([_obj('chair', position: ObjectPosition.right, meters: 2.0)]);
       expect(
         service.drainMessages().single,
-        'Move slightly right. Chair is 2.0 meters to your right.',
+        'Chair is 2.0 meters to your right.',
       );
 
       // Unchanged: nothing to say.
@@ -355,11 +355,11 @@ void main() {
       frame([_obj('chair', position: ObjectPosition.left, meters: 1.2)]);
       expect(
         service.drainMessages().single,
-        'Chair is 1.2 meters to your left. Slow down.',
+        'Chair is 1.2 meters to your left.',
       );
     });
 
-    test('arrival needs 0.8 m or closer, not merely "under a metre"', () {
+    test('unverified metric inputs cannot confirm arrival', () {
       service.handleCommand('find a chair');
       service.drainMessages();
       frame([_obj('chair', position: ObjectPosition.center, meters: 2.0)]);
@@ -372,15 +372,14 @@ void main() {
       expect(service.phase, TargetSearchPhase.tracking);
       expect(service.drainMessages(), isNotEmpty);
 
-      // 0.8 m is the threshold and does count.
+      // An unverified numerical value also cannot confirm arrival.
       now = now.add(const Duration(milliseconds: 4000));
       frame([_obj('chair', position: ObjectPosition.center, meters: 0.8)]);
-      expect(service.drainMessages().single, 'You have reached the Chair.');
-      expect(service.phase, TargetSearchPhase.reached);
       expect(
-        TargetNavigationService.reachedDistanceMeters,
-        0.8,
+        service.drainMessages().any((s) => s.contains('reached')),
+        isFalse,
       );
+      expect(service.phase, TargetSearchPhase.tracking);
     });
 
     test('a distance is only re-spoken once it moved 0.3 m', () {
@@ -392,7 +391,7 @@ void main() {
 
       // Establish the spoken baseline.
       frame([_obj('chair', position: ObjectPosition.center, meters: 3.0)]);
-      expect(service.drainMessages().single, 'Continue straight. Chair is 3.0 meters ahead.');
+      expect(service.drainMessages().single, 'Chair is 3.0 meters ahead.');
 
       // 0.2 m of drift, past the cooldown, is still not worth a sentence.
       now = now.add(const Duration(milliseconds: 4000));
@@ -402,14 +401,8 @@ void main() {
       // 0.3 m is.
       now = now.add(const Duration(milliseconds: 4000));
       frame([_obj('chair', position: ObjectPosition.center, meters: 3.3)]);
-      expect(
-        service.drainMessages().single,
-        'Continue straight. Chair is 3.3 meters ahead.',
-      );
-      expect(
-        TargetNavigationService.distanceChangeThresholdMeters,
-        0.3,
-      );
+      expect(service.drainMessages().single, 'Chair is 3.3 meters ahead.');
+      expect(TargetNavigationService.distanceChangeThresholdMeters, 0.3);
     });
 
     test('crossing a distance band alone does not re-speak the target', () {
@@ -432,47 +425,62 @@ void main() {
       service.handleCommand('find a chair');
       service.drainMessages();
       frame([
-        _obj('chair',
-            position: ObjectPosition.center, proximity: ProximityLevel.far),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.far,
+        ),
       ]);
       frame([
-        _obj('chair',
-            position: ObjectPosition.center, proximity: ProximityLevel.far),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.far,
+        ),
       ]);
       service.drainMessages();
       frame([
-        _obj('chair',
-            position: ObjectPosition.center, proximity: ProximityLevel.far),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.far,
+        ),
       ]);
-      expect(service.drainMessages().single, 'Continue straight. Chair is ahead.');
+      expect(service.drainMessages().single, 'Chair is ahead.');
 
       // Far -> near crosses a band, and there is no metric distance to
       // compare, so the change is worth announcing. Only "very near" earns the
       // slow-down warning, so the wording here stays a plain approach line.
       now = now.add(const Duration(milliseconds: 4000));
       frame([
-        _obj('chair',
-            position: ObjectPosition.center, proximity: ProximityLevel.near),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.near,
+        ),
       ]);
       expect(service.drainMessages(), hasLength(1));
 
-      // "Very near" is arrival, not a warning: the session ends instead.
+      // An unvalidated proximity band cannot confirm physical arrival.
       now = now.add(const Duration(milliseconds: 4000));
       frame([
-        _obj('chair',
-            position: ObjectPosition.center,
-            proximity: ProximityLevel.veryNear),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.veryNear,
+        ),
       ]);
-      expect(
-        service.drainMessages().single,
-        'You have reached the Chair.',
-      );
+      expect(service.drainMessages(), isEmpty);
+      expect(service.phase, TargetSearchPhase.tracking);
 
       // Same band again is not news.
       now = now.add(const Duration(milliseconds: 4000));
       frame([
-        _obj('chair',
-            position: ObjectPosition.center, proximity: ProximityLevel.near),
+        _obj(
+          'chair',
+          position: ObjectPosition.center,
+          proximity: ProximityLevel.veryNear,
+        ),
       ]);
       expect(service.drainMessages(), isEmpty);
     });
@@ -491,7 +499,7 @@ void main() {
       expect(TargetNavigationService.lostGraceFrames, 6);
     });
 
-    test('announces arrival by distance and by proximity', () {
+    test('user confirmation completes the search without inferred arrival', () {
       service.handleCommand('find a chair');
       service.drainMessages();
       frame([_obj('chair', position: ObjectPosition.center, meters: 2.0)]);
@@ -499,32 +507,49 @@ void main() {
       service.drainMessages();
 
       frame([_obj('chair', position: ObjectPosition.center, meters: 0.8)]);
-      expect(service.drainMessages().single, 'You have reached the Chair.');
-      expect(service.phase, TargetSearchPhase.reached);
-
-      // The session ends itself: normal navigation takes over again.
-      frame([_obj('chair', position: ObjectPosition.center, meters: 0.8)]);
+      expect(
+        service.drainMessages().any((s) => s.contains('reached')),
+        isFalse,
+      );
+      expect(service.phase, TargetSearchPhase.tracking);
+      expect(service.handleCommand('search complete'), isTrue);
       expect(service.phase, TargetSearchPhase.idle);
       expect(service.isActive, isFalse);
-      expect(service.drainMessages(), isEmpty);
+      expect(service.drainMessages(), ['Search complete for Chair.']);
     });
 
-    test('a very close box counts as arrival when depth is unavailable', () {
-      service.handleCommand('find a chair');
-      service.drainMessages();
-      frame([
-        _obj('chair', position: ObjectPosition.center, proximity: ProximityLevel.far),
-      ]);
-      frame([
-        _obj('chair', position: ObjectPosition.center, proximity: ProximityLevel.far),
-      ]);
-      service.drainMessages();
+    test(
+      'a very close box cannot confirm arrival when depth is unavailable',
+      () {
+        service.handleCommand('find a chair');
+        service.drainMessages();
+        frame([
+          _obj(
+            'chair',
+            position: ObjectPosition.center,
+            proximity: ProximityLevel.far,
+          ),
+        ]);
+        frame([
+          _obj(
+            'chair',
+            position: ObjectPosition.center,
+            proximity: ProximityLevel.far,
+          ),
+        ]);
+        service.drainMessages();
 
-      frame([
-        _obj('chair', position: ObjectPosition.center, proximity: ProximityLevel.veryNear),
-      ]);
-      expect(service.drainMessages().single, 'You have reached the Chair.');
-    });
+        frame([
+          _obj(
+            'chair',
+            position: ObjectPosition.center,
+            proximity: ProximityLevel.veryNear,
+          ),
+        ]);
+        expect(service.drainMessages().single, 'Chair is ahead.');
+        expect(service.phase, TargetSearchPhase.tracking);
+      },
+    );
 
     test('keeps the target through a short gap, then reports losing it', () {
       service.handleCommand('find a chair');
@@ -543,7 +568,7 @@ void main() {
       frame([]);
       expect(
         service.drainMessages().single,
-        "I can't see the Chair right now. Please turn slowly.",
+        "I can't see the Chair right now.",
       );
       expect(service.phase, TargetSearchPhase.searching);
       expect(service.state.confirmed, isFalse);
@@ -553,14 +578,12 @@ void main() {
       service.handleCommand('find a chair');
       service.drainMessages();
 
-      frame(
-        [_obj('chair', position: ObjectPosition.center, meters: 2.4)],
-        decision: NavigationDecision.stop,
-      );
-      frame(
-        [_obj('chair', position: ObjectPosition.center, meters: 2.4)],
-        decision: NavigationDecision.slow,
-      );
+      frame([
+        _obj('chair', position: ObjectPosition.center, meters: 2.4),
+      ], decision: NavigationDecision.stop);
+      frame([
+        _obj('chair', position: ObjectPosition.center, meters: 2.4),
+      ], decision: NavigationDecision.slow);
       expect(service.state.confirmed, isTrue);
       expect(service.drainMessages(), isEmpty);
 
@@ -609,10 +632,7 @@ void main() {
     test('frames from an older run are ignored', () {
       service.handleCommand('find a chair');
       service.drainMessages();
-      frame(
-        [_obj('chair', meters: 2.0)],
-        runId: 3,
-      );
+      frame([_obj('chair', meters: 2.0)], runId: 3);
       expect(service.state.confirmed, isFalse);
       expect(service.drainMessages(), isEmpty);
     });
@@ -645,36 +665,38 @@ void main() {
       expect(service.state.mode, NavigationMode.targetApproach);
 
       frame([_obj('chair', meters: 0.8)]);
-      expect(service.state.mode, NavigationMode.targetReached);
+      expect(service.state.mode, NavigationMode.targetApproach);
 
-      // Reached is reported once, then normal navigation owns the run again.
-      frame([_obj('chair', meters: 0.8)]);
+      // The user, rather than an unvalidated measurement, ends the search.
+      expect(service.handleCommand('search complete'), isTrue);
       expect(service.state.mode, NavigationMode.normal);
     });
 
-    test('a bare "cancel" ends an active search and normal navigation resumes',
-        () {
-      service.handleCommand('find a chair');
-      frame([_obj('chair', meters: 2.0)]);
-      frame([_obj('chair', meters: 2.0)]);
-      expect(service.isActive, isTrue);
-      service.drainMessages();
+    test(
+      'a bare "cancel" ends an active search and normal navigation resumes',
+      () {
+        service.handleCommand('find a chair');
+        frame([_obj('chair', meters: 2.0)]);
+        frame([_obj('chair', meters: 2.0)]);
+        expect(service.isActive, isTrue);
+        service.drainMessages();
 
-      expect(service.handleCommand('cancel'), isTrue);
-      expect(service.isActive, isFalse);
-      expect(service.targetName, isEmpty);
-      expect(service.targetClasses, isEmpty);
-      expect(service.state.mode, NavigationMode.normal);
-      expect(
-        service.drainMessages().single,
-        'Stopped looking for the Chair.',
-      );
+        expect(service.handleCommand('cancel'), isTrue);
+        expect(service.isActive, isFalse);
+        expect(service.targetName, isEmpty);
+        expect(service.targetClasses, isEmpty);
+        expect(service.state.mode, NavigationMode.normal);
+        expect(
+          service.drainMessages().single,
+          'Stopped looking for the Chair.',
+        );
 
-      // The next frame is ordinary navigation again: no target lines at all.
-      frame([_obj('chair', meters: 2.0)]);
-      frame([_obj('chair', meters: 2.0)]);
-      expect(service.drainMessages(), isEmpty);
-    });
+        // The next frame is ordinary navigation again: no target lines at all.
+        frame([_obj('chair', meters: 2.0)]);
+        frame([_obj('chair', meters: 2.0)]);
+        expect(service.drainMessages(), isEmpty);
+      },
+    );
 
     test('cancelling when nothing is being tracked stays polite', () {
       expect(service.handleCommand('cancel'), isTrue);
@@ -697,10 +719,7 @@ void main() {
       expect(service.targetClasses, {'bottle'});
       expect(service.phase, TargetSearchPhase.searching);
       expect(service.state.confirmed, isFalse);
-      expect(
-        service.drainMessages().single,
-        'Searching for a Bottle.',
-      );
+      expect(service.drainMessages().single, 'Searching for a Bottle.');
 
       // The old target must never speak again.
       frame([_obj('chair', meters: 2.0)]);
@@ -757,8 +776,10 @@ void main() {
     });
 
     test('idle state is inactive and silent', () {
-      const TargetSearchState idle =
-          TargetSearchState(phase: TargetSearchPhase.idle, targetName: '');
+      const TargetSearchState idle = TargetSearchState(
+        phase: TargetSearchPhase.idle,
+        targetName: '',
+      );
       expect(idle.isActive, isFalse);
       expect(idle.statusText, isEmpty);
     });
