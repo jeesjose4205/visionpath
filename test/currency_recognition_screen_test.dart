@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+﻿import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
@@ -248,6 +248,58 @@ void main() {
     // The mode defaults to Both, so both kinds are allowed through.
     expect(service.lastKinds, contains(CurrencyKind.banknote));
     expect(service.lastKinds, contains(CurrencyKind.coin));
+  });
+
+  testWidgets('uncertain frames continue scanning and a later note is confirmed', (tester) async {
+    setPhoneSurface(tester);
+    final camera = FakeCameraService();
+    final service = FakeCurrencyService();
+    await pumpScreen(tester, camera: camera, service: service);
+    await tester.tap(find.text('START SCANNING').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final frame = camera.callback!;
+    frame(yuvFrame());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    service.result = const CurrencyInferenceResult.recognized(hundredNote);
+    frame(yuvFrame());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    frame(yuvFrame());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(service.analyzeCalls, 3);
+    expect(find.text(hundredNote.displayLabel), findsOneWidget);
+  });
+
+  testWidgets('three absent detections permit the same denomination again', (tester) async {
+    setPhoneSurface(tester);
+    final camera = FakeCameraService();
+    final service = FakeCurrencyService(result: const CurrencyInferenceResult.recognized(hundredNote));
+    await pumpScreen(tester, camera: camera, service: service);
+    await tester.tap(find.text('START SCANNING').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final frame = camera.callback!;
+    Future<void> send() async {
+      frame(yuvFrame());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await send();
+    await send();
+    expect(find.textContaining('Identified'), findsWidgets);
+    service.result = const CurrencyInferenceResult.uncertain();
+    await send();
+    await send();
+    await send();
+    expect(find.text('Ready for the next note.'), findsOneWidget);
+    service.result = const CurrencyInferenceResult.recognized(hundredNote);
+    await send();
+    await send();
+    expect(find.textContaining('Identified'), findsWidgets);
+    expect(service.analyzeCalls, 7);
   });
 
   testWidgets('a denied camera permission blocks the scan with an explanation',

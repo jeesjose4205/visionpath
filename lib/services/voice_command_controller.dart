@@ -63,6 +63,7 @@ class VoiceCommandController extends ChangeNotifier {
   String _transcript = '';
   VoiceCommandFailure? _failure;
   bool _disposed = false;
+  int _holdGeneration = 0;
 
   /// The user has a finger down: the overlay should be visible.
   bool get isHolding => _holding;
@@ -88,6 +89,7 @@ class VoiceCommandController extends ChangeNotifier {
     if (_holding) return;
 
     _holding = true;
+    final int generation = ++_holdGeneration;
     _listening = false;
     _transcript = '';
     _failure = null;
@@ -98,8 +100,8 @@ class VoiceCommandController extends ChangeNotifier {
     // waiting for it.
     _speech.clearSpeechQueue();
 
-    final _OpenOutcome outcome = await _openWhenSpeakerIsFree();
-    if (_disposed || !_holding) {
+    final _OpenOutcome outcome = await _openWhenSpeakerIsFree(generation);
+    if (_disposed || !_holding || generation != _holdGeneration) {
       // Released while we were waiting for the speaker.
       if (outcome == _OpenOutcome.opened) {
         await SpeechCaptureService.instance.stopCapture();
@@ -140,14 +142,14 @@ class VoiceCommandController extends ChangeNotifier {
   /// The microphone must never open while the app is still talking, so if the
   /// speaker somehow never falls silent the hold is abandoned rather than
   /// forced open.
-  Future<_OpenOutcome> _openWhenSpeakerIsFree() async {
+  Future<_OpenOutcome> _openWhenSpeakerIsFree(int generation) async {
     const Duration poll = Duration(milliseconds: 100);
     // A long safety valve against a wedged engine, not a shortcut: when it
     // expires the hold is dropped instead of opening over the speaker.
     const int maxTicks = 120;
     for (int i = 0; i < maxTicks; i++) {
-      if (_disposed || !_holding) return _OpenOutcome.abandoned;
-      if (!_speech.isSpeaking) return _openMicrophone();
+      if (_disposed || !_holding || generation != _holdGeneration) return _OpenOutcome.abandoned;
+      if (!_speech.isSpeaking) return _openMicrophone(generation);
       await Future<void>.delayed(poll);
     }
     // Twelve seconds of unbroken speech means something is wedged. Abandon the
@@ -155,10 +157,10 @@ class VoiceCommandController extends ChangeNotifier {
     return _OpenOutcome.abandoned;
   }
 
-  Future<_OpenOutcome> _openMicrophone() async {
+  Future<_OpenOutcome> _openMicrophone(int generation) async {
     final bool started = await SpeechCaptureService.instance.startCapture();
     if (!started) return _OpenOutcome.unavailable;
-    if (_disposed || !_holding) {
+    if (_disposed || !_holding || generation != _holdGeneration) {
       // The hold ended while the engine was starting.
       await SpeechCaptureService.instance.stopCapture();
       return _OpenOutcome.abandoned;
@@ -173,11 +175,14 @@ class VoiceCommandController extends ChangeNotifier {
   /// End the hold: close the microphone, then act on what was said.
   Future<void> endHold() async {
     if (_disposed || !_holding) return;
+    final bool wasListening = _listening;
     _holding = false;
     _listening = false;
+    _holdGeneration++;
     _notify();
 
     final String words = await SpeechCaptureService.instance.stopCapture();
+    if (!wasListening) return;
     _stopTranscriptMirror();
     if (_disposed) return;
 
@@ -200,6 +205,7 @@ class VoiceCommandController extends ChangeNotifier {
     if (!_holding) return;
     _holding = false;
     _listening = false;
+    _holdGeneration++;
     _notify();
     _stopTranscriptMirror();
     await SpeechCaptureService.instance.stopCapture();
@@ -249,6 +255,7 @@ class VoiceCommandController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _holdGeneration++;
     _holding = false;
     _listening = false;
     _stopTranscriptMirror();

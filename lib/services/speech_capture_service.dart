@@ -28,6 +28,11 @@ class SpeechCaptureService extends ChangeNotifier {
   bool _capturing = false;
   String _capturedText = '';
   String _lastError = '';
+  int _generation = 0;
+  Future<bool>? _pendingStart;
+
+  /// Load the offline model without starting the microphone.
+  Future<bool> prepare() => _offline.initialize();
 
   /// The online Google Web Speech engine. Must be hosted somewhere in the
   /// widget tree (hidden WebView) and started once, or its [initialize] cannot
@@ -49,18 +54,40 @@ class SpeechCaptureService extends ChangeNotifier {
   /// report the failure and can read [lastError] to tell a permission problem
   /// apart from a busy or broken engine.
   Future<bool> startCapture() async {
+    final requestGeneration = _generation;
+    final previous = _pendingStart;
+    if (previous != null) {
+      await previous;
+      if (requestGeneration != _generation) return false;
+      if (_capturing) return true;
+    }
     if (_capturing) return true;
+    final future = _startCapture();
+    _pendingStart = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pendingStart, future)) _pendingStart = null;
+    }
+  }
+
+  Future<bool> _startCapture() async {
     _capturing = true;
+    final int generation = ++_generation;
     _capturedText = '';
     _lastError = '';
     notifyListeners();
 
-    final candidates =
-        _preferWeb ? <Object>[_web, _offline] : <Object>[_offline];
+    // A ready local recognizer avoids waiting up to 25 seconds for a WebView
+    // which has not reported ready. Preserve Web Speech when already ready.
+    final candidates = _preferWeb && _web.isAvailable
+        ? <Object>[_web, _offline]
+        : <Object>[_offline];
     for (final input in candidates) {
-      if (!_capturing) break;
+      if (!_capturing || generation != _generation) return false;
       final bool ready = await _initInput(input);
-      if (!ready || !_capturing) {
+      if (!_capturing || generation != _generation) return false;
+      if (!ready) {
         if (identical(input, _web)) {
           // The web engine is unusable on this device; never try it again.
           _preferWeb = false;
@@ -74,6 +101,13 @@ class SpeechCaptureService extends ChangeNotifier {
       _bindInput(input);
 
       final bool started = await _listenOn(input);
+      if (!_capturing || generation != _generation) {
+        if (started) {
+          if (input is SpeechService) await input.cancel();
+          if (input is WebSpeechEngine) await input.cancel();
+        }
+        return false;
+      }
       if (started) return true;
       if (identical(input, _web)) {
         _preferWeb = false;
@@ -91,6 +125,7 @@ class SpeechCaptureService extends ChangeNotifier {
   Future<String> stopCapture() async {
     final String text = _capturedText;
     _capturing = false;
+    _generation++;
     _capturedText = '';
     await _stopInput();
     notifyListeners();
@@ -101,6 +136,7 @@ class SpeechCaptureService extends ChangeNotifier {
   Future<void> cancelCapture() async {
     if (!_capturing && _activeInput == null) return;
     _capturing = false;
+    _generation++;
     _capturedText = '';
     final active = _activeInput;
     _activeInput = null;

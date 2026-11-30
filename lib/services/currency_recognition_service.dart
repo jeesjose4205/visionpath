@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../models/currency_recognition.dart';
 import 'currency_detector.dart';
+
+LetterboxedInput? _prepareCurrencyCrop(
+    (Uint8List, int, int, CurrencyCrop) input) =>
+    CurrencyDetector.preprocess(input.$1, input.$2, input.$3, crop: input.$4);
 
 /// How a classification model expects its pixel input to be scaled before
 /// inference.
@@ -82,15 +86,18 @@ class CurrencyInferenceResult {
     this.recognition,
     this.reason,
     this.labelsAssumed = false,
+    this.detection,
   });
 
   const CurrencyInferenceResult.recognized(
     CurrencyRecognition value, {
     bool labelsAssumed = false,
+    CurrencyDetection? detection,
   }) : this._(
          status: CurrencyInferenceStatus.recognized,
          recognition: value,
          labelsAssumed: labelsAssumed,
+         detection: detection,
        );
 
   const CurrencyInferenceResult.uncertain({String? reason})
@@ -110,6 +117,9 @@ class CurrencyInferenceResult {
   );
 
   final CurrencyInferenceStatus status;
+
+  /// Box in normalized upright-frame coordinates when detection succeeded.
+  final CurrencyDetection? detection;
 
   /// Non-null only for [CurrencyInferenceStatus.recognized] and
   /// [CurrencyInferenceStatus.uncertain].
@@ -131,11 +141,13 @@ class CurrencyInferenceResult {
 class _LoadedDetector {
   _LoadedDetector({
     required this.interpreter,
+    required this.isolate,
     required this.detector,
     required this.labelsAssumed,
   });
 
   final Interpreter interpreter;
+  final IsolateInterpreter isolate;
   final CurrencyDetector detector;
   final bool labelsAssumed;
 }
@@ -288,6 +300,7 @@ class CurrencyRecognitionService {
   @visibleForTesting
   static Future<void> closeAll() async {
     try {
+      await _detector?.isolate.close();
       _detector?.interpreter.close();
     } catch (e) {
       print('CURRENCY_MODEL_CLOSE_FAILED error=$e');
@@ -390,8 +403,10 @@ class CurrencyRecognitionService {
         'labelsAssumed=${labelsLoad.assumed}',
       );
 
+      final isolate = await IsolateInterpreter.create(address: interpreter.address);
       return _LoadedDetector(
         interpreter: interpreter,
+        isolate: isolate,
         detector: detector,
         labelsAssumed: labelsLoad.assumed,
       );
@@ -509,17 +524,14 @@ class CurrencyRecognitionService {
     CurrencyDetection? accepted;
     CurrencyDetection? bestBelowThreshold;
     for (final CurrencyCrop crop in crops) {
-      final LetterboxedInput? input = CurrencyDetector.preprocess(
-        rgba,
-        width,
-        height,
-        crop: crop,
+      final LetterboxedInput? input = await compute(
+        _prepareCurrencyCrop, (rgba, width, height, crop),
       );
       if (input == null) continue;
 
       output.fillRange(0, output.length, 0);
       try {
-        loaded.interpreter.run(
+        await loaded.isolate.run(
           input.tensor.buffer.asUint8List(
             input.tensor.offsetInBytes,
             input.tensor.lengthInBytes,
@@ -580,6 +592,7 @@ class CurrencyRecognitionService {
       return CurrencyInferenceResult.recognized(
         recognition,
         labelsAssumed: labelsAssumed,
+        detection: best,
       );
     }
     return CurrencyInferenceResult.uncertain(

@@ -22,6 +22,7 @@ class SpeechService implements VoiceInput {
   vosk.SpeechService? _service;
   vosk.Recognizer? _recognizer;
   bool _ready = false;
+  Future<bool>? _initialization;
   bool _listening = false;
   String _lastError = '';
 
@@ -42,9 +43,19 @@ class SpeechService implements VoiceInput {
 
   /// Idempotently initialize the offline engine and load the bundled model.
   /// Returns whether recognition is ready.
-  Future<bool> initialize() async {
-    if (_ready) return true;
+  Future<bool> initialize() {
+    if (_ready) return Future.value(true);
+    final pending = _initialization;
+    if (pending != null) return pending;
+    final future = _initialize();
+    _initialization = future;
+    return future.whenComplete(() {
+      if (identical(_initialization, future)) _initialization = null;
+    });
+  }
 
+  Future<bool> _initialize() async {
+    final watch = Stopwatch()..start();
     try {
       final plugin = vosk.VoskFlutterPlugin.instance();
       final modelPath = await vosk.ModelLoader().loadFromAssets(
@@ -56,7 +67,7 @@ class SpeechService implements VoiceInput {
         sampleRate: 16000,
       );
       _ready = true;
-      print('VOSK_MODEL_READY: $modelPath');
+      print('VOSK_MODEL_READY elapsed_ms=${watch.elapsedMilliseconds}');
       return true;
     } catch (e) {
       _ready = false;

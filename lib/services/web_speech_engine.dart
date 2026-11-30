@@ -25,12 +25,15 @@ class WebSpeechEngine implements VoiceInput {
   final String languageCode;
 
   HttpServer? _server;
+  Future<void>? _serverStart;
+  Widget? _hostWidget;
   InAppWebViewController? _controller;
   bool _pageReady = false;
   bool _unsupported = false;
   bool _listening = false;
   bool _hosted = false;
   String _lastError = '';
+  Completer<bool>? _starting;
 
   /// True once [build] has created the WebView for this engine.
   ///
@@ -123,6 +126,18 @@ class WebSpeechEngine implements VoiceInput {
   /// Call from the hosting widget's [State.initState].
   Future<void> start() async {
     if (_server != null) return;
+    final pending = _serverStart;
+    if (pending != null) return pending;
+    final future = _startServer();
+    _serverStart = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_serverStart, future)) _serverStart = null;
+    }
+  }
+
+  Future<void> _startServer() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _server = server;
     server.listen((request) {
@@ -172,20 +187,32 @@ class WebSpeechEngine implements VoiceInput {
       _lastError = 'The speech recognizer could not be started.';
       return false;
     }
-    _listening = true;
+    final existing = _starting;
+    if (existing != null) return existing.future;
+    final start = Completer<bool>();
+    _starting = start;
     _lastError = '';
     try {
       await controller.evaluateJavascript(source: 'startSpeech()');
-      return true;
+      final started = await start.future.timeout(const Duration(seconds: 5), onTimeout: () => false);
+      if (!started) {
+        _listening = false;
+        if (_lastError.isEmpty) _lastError = 'The microphone could not be started.';
+        await controller.evaluateJavascript(source: 'cancelSpeech()');
+      }
+      return started;
     } catch (e) {
       _listening = false;
       _lastError = 'The microphone could not be started.';
       return false;
+    } finally {
+      if (identical(_starting, start)) _starting = null;
     }
   }
 
   @override
   Future<void> stop() async {
+    _finishStarting(false);
     _listening = false;
     try {
       await _controller?.evaluateJavascript(source: 'stopSpeech()');
@@ -194,6 +221,7 @@ class WebSpeechEngine implements VoiceInput {
 
   @override
   Future<void> cancel() async {
+    _finishStarting(false);
     _listening = false;
     try {
       await _controller?.evaluateJavascript(source: 'cancelSpeech()');
@@ -204,6 +232,7 @@ class WebSpeechEngine implements VoiceInput {
   Future<void> dispose() async {
     _listening = false;
     _hosted = false;
+    _hostWidget = null;
     _controller?.dispose();
     _controller = null;
     try {
@@ -220,11 +249,11 @@ class WebSpeechEngine implements VoiceInput {
   /// slot, and a second host would take it over from the first. Later calls
   /// return nothing and [isHosted] stays true.
   Widget build() {
-    if (_hosted) return const SizedBox.shrink();
+    if (_hosted) return _hostWidget ?? const SizedBox.shrink();
     final uri = _startUri;
     if (uri == null) return const SizedBox.shrink();
     _hosted = true;
-    return InAppWebView(
+    return _hostWidget = InAppWebView(
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         transparentBackground: true,
@@ -263,6 +292,11 @@ class WebSpeechEngine implements VoiceInput {
     return WebUri('http://127.0.0.1:${server.port}/');
   }
 
+  void _finishStarting(bool started) {
+    final pending = _starting;
+    if (pending != null && !pending.isCompleted) pending.complete(started);
+  }
+
   void _onEvent(String message) {
     if (message == 'ready') {
       _pageReady = true;
@@ -277,9 +311,11 @@ class WebSpeechEngine implements VoiceInput {
     }
     if (message == 'started') {
       _listening = true;
+      _finishStarting(true);
       return;
     }
     if (message == 'ended') {
+      _finishStarting(false);
       _listening = false;
       return;
     }
@@ -295,6 +331,7 @@ class WebSpeechEngine implements VoiceInput {
       return;
     }
     if (message.startsWith('error:')) {
+      _finishStarting(false);
       _listening = false;
       final code = message.substring(6).trim();
       _lastError = _mapError(code);

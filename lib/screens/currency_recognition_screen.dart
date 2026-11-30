@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
@@ -25,6 +26,10 @@ import '../widgets/settings_button.dart';
 import '../widgets/settings_scope.dart';
 import '../widgets/sound_mode_button.dart';
 import '../widgets/voice_search_overlay.dart';
+
+({Uint8List rgba, int width, int height})? _convertCurrencyFrame(
+  (CameraImage, int) input,
+) => convertFrameToPortraitRgba(input.$1, input.$2);
 
 /// Runtime camera permission as this screen sees it.
 ///
@@ -117,6 +122,8 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   bool _scanInProgress = false;
   bool _busyFrame = false;
+  int _sessionGeneration = 0;
+  int _emptyFrames = 0;
   bool _paused = false;
 
   /// True while the app is backgrounded: the stream is stopped but the session
@@ -154,7 +161,9 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     )..forward();
     // Idempotent: Navigate may already have started the shared engine.
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      unawaited(SpeechCaptureService.instance.webEngine.start());
+      unawaited(SpeechCaptureService.instance.webEngine.start().then((_) {
+        if (mounted) setState(() {});
+      }));
     }
     unawaited(_loadModels());
   }
@@ -179,6 +188,8 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   void _suspendSession() {
     if (_backgrounded) return;
     _backgrounded = true;
+    _sessionGeneration++;
+    _voice.stop();
     final CameraService? cs = _cameraService;
     if (cs == null) return;
     if (!_sessionActive && !cs.isImageStreamActive) return;
@@ -221,7 +232,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     setState(() {
       _phase = _CurrencyPhase.ready;
       _permissionDenied = false;
-      _statusDetail = 'Camera ready. Press START SCANNING.';
+      _statusDetail = _cameraService?.isInitialized == true
+          ? 'Camera ready. Press START SCANNING.'
+          : 'Press START SCANNING to prepare the camera.';
+      _showIntroCard = false;
     });
     _speakGreeting();
   }
@@ -249,7 +263,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         _phase = _CurrencyPhase.ready;
         _statusDetail = 'Camera ready. Press START SCANNING.';
       });
-      await _startScan();
     } finally {
       _scanInProgress = false;
     }
@@ -267,12 +280,30 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     super.didChangeDependencies();
     if (_cameraService != null) return;
     _cameraService = Provider.of<CameraService>(context, listen: false);
-    // The camera is intentionally NOT started here: it opens only when the user
-    // presses START SCANNING (see [_startScan]).
+    // Only prewarm after permission has already been granted; never request
+    // permission or open the camera from a background preparation task.
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      unawaited(_preparePreview());
+    }
+  }
+
+  Future<void> _preparePreview() async {
+    try {
+      if (!await Permission.camera.isGranted || !mounted || _backgrounded) return;
+      final camera = _cameraService;
+      if (camera == null) return;
+      final ready = await camera.initializeController();
+      if (mounted && !_backgrounded && ready && _phase == _CurrencyPhase.ready) {
+        setState(() => _statusDetail = 'Camera ready. Press START SCANNING.');
+      }
+    } catch (_) {
+      // The explicit Start action reports camera errors and requests permission.
+    }
   }
 
   @override
   void dispose() {
+    _sessionGeneration++;
     WidgetsBinding.instance.removeObserver(this);
     SettingsService.instance.removeListener(_applySettings);
     _voiceCommand
@@ -317,13 +348,14 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   Future<void> _startScan() async {
     if (_scanInProgress) return;
     _scanInProgress = true;
+    final int session = ++_sessionGeneration;
     _dismissIntroCard();
     _voice.stop();
 
     try {
       final CameraPermissionOutcome permission =
           await _ensureCameraPermission();
-      if (!mounted) return;
+      if (!mounted || session != _sessionGeneration) return;
       if (permission == CameraPermissionOutcome.denied) {
         setState(() {
           _permissionDenied = true;
@@ -349,10 +381,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
           return;
         }
       }
-      if (!mounted) return;
+      if (!mounted || session != _sessionGeneration || _backgrounded) return;
       cs.setOnFrameAvailable(_onFrame);
       final bool streamed = await cs.startImageStream();
-      if (!mounted) return;
+      if (!mounted || session != _sessionGeneration || _backgrounded) return;
       if (!streamed) {
         _fail(cs.errorMessage ?? 'Camera stream failed.');
         return;
@@ -366,14 +398,18 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         _verifier.reset();
         _gate.reset();
         _inferenceErrors = 0;
+        _emptyFrames = 0;
         _statusDetail = _mode.guidance;
       });
+      _voice.enqueueSpeech('Show the currency note to the camera.');
     } finally {
       _scanInProgress = false;
     }
   }
 
   Future<void> _stopScan() async {
+    _sessionGeneration++;
+    _voice.stop();
     final CameraService? cs = _cameraService;
     cs?.setOnFrameAvailable((_) {});
     await cs?.stopImageStream();
@@ -398,43 +434,31 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     });
   }
 
-  void _scanAgain() {
-    _voice.stop();
-    setState(() {
-      _phase = _CurrencyPhase.scanning;
-      _paused = false;
-      _result = null;
-      _verifier.reset();
-      _gate.reset();
-      _inferenceErrors = 0;
-      _statusDetail = _mode.guidance;
-    });
-  }
-
-  void _togglePause() {
-    setState(() => _paused = !_paused);
-  }
-
   // ------------------------------------------------------------
   // FRAME ANALYSIS
   // ------------------------------------------------------------
 
   void _onFrame(CameraImage image) {
-    if (_phase != _CurrencyPhase.scanning) return;
+    if (!_sessionActive) return;
     if (_paused || _busyFrame || _backgrounded) return;
     final DateTime now = DateTime.now();
     if (now.difference(_lastAnalysisAt) < widget.analysisInterval) return;
     _lastAnalysisAt = now;
     _busyFrame = true;
-    unawaited(_analyzeFrame(image).whenComplete(() => _busyFrame = false));
+    final int generation = _sessionGeneration;
+    unawaited(_analyzeFrame(image, generation).whenComplete(() => _busyFrame = false));
   }
 
-  Future<void> _analyzeFrame(CameraImage image) async {
+  Future<void> _analyzeFrame(CameraImage image, int generation) async {
     final CameraService? cs = _cameraService;
     if (cs == null) return;
     try {
+      final input = (image, cs.imageRotationQuarterTurns);
       final ({Uint8List rgba, int width, int height})? frame =
-          convertFrameToPortraitRgba(image, cs.imageRotationQuarterTurns);
+          Platform.environment.containsKey('FLUTTER_TEST')
+              ? _convertCurrencyFrame(input)
+              : await compute(_convertCurrencyFrame, input);
+      if (!mounted || generation != _sessionGeneration || !_sessionActive || _backgrounded) return;
       if (frame == null) return;
 
       final CurrencyInferenceResult outcome = await _service.analyze(
@@ -443,7 +467,7 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         frame.height,
         kinds: _mode.kinds,
       );
-      if (!mounted || _phase != _CurrencyPhase.scanning) return;
+      if (!mounted || generation != _sessionGeneration || !_sessionActive || _backgrounded || _paused) return;
 
       switch (outcome.status) {
         case CurrencyInferenceStatus.busy:
@@ -471,11 +495,26 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
           break;
         case CurrencyInferenceStatus.uncertain:
           _inferenceErrors = 0;
-          _markUncertain(reason: outcome.reason);
+          if (_phase == _CurrencyPhase.identified) {
+            // Only absent detections count as removal; an unclear prediction
+            // alone must not immediately re-announce the same note.
+            _emptyFrames = outcome.reason == null ? _emptyFrames + 1 : 0;
+            if (_emptyFrames >= 3) {
+              _verifier.reset();
+              _gate.reset();
+              setState(() {
+                _phase = _CurrencyPhase.scanning;
+                _statusDetail = 'Ready for the next note.';
+              });
+            }
+          } else {
+            _markUncertain(reason: outcome.reason);
+          }
           break;
         case CurrencyInferenceStatus.recognized:
           _inferenceErrors = 0;
-          _handleRecognition(outcome.recognition!);
+          _emptyFrames = 0;
+          if (_phase != _CurrencyPhase.identified) _handleRecognition(outcome.recognition!);
           break;
       }
     } catch (e, st) {
@@ -509,6 +548,11 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   void _markUncertain({String? reason}) {
     if (!mounted || _phase == _CurrencyPhase.identified) return;
+    _verifier.feed(const CurrencyRecognition(kind: CurrencyKind.banknote, denomination: 0, confidence: 0, reliable: false));
+    if (_phase == _CurrencyPhase.uncertain) {
+      _announceUncertain();
+      return;
+    }
     setState(() {
       _phase = _CurrencyPhase.uncertain;
       _statusDetail = reason == null
@@ -705,8 +749,7 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
                             _buildNextActionCard(compact),
                             SizedBox(height: compact ? 8 : 12),
                             _buildStartScanningButton(compact),
-                            if (_phase == _CurrencyPhase.identified &&
-                                _result != null) ...<Widget>[
+                            if (_result != null) ...<Widget>[
                               SizedBox(height: compact ? 8 : 12),
                               _buildResultCard(compact),
                             ],
@@ -1065,7 +1108,7 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   // ------------------------------------------------------------
 
   Widget _buildResultCard(bool compact) {
-    if (_phase != _CurrencyPhase.identified || _result == null) {
+    if (_result == null) {
       return const SizedBox.shrink();
     }
     final CurrencyRecognition rec = _result!;
@@ -1219,13 +1262,9 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     } else if (_phase == _CurrencyPhase.ready) {
       label = 'START SCANNING';
       action = _startScan;
-    } else if (_phase == _CurrencyPhase.scanning) {
-      label = _paused ? 'RESUME' : 'PAUSE';
-      action = _togglePause;
-    } else if (_phase == _CurrencyPhase.identified ||
-        _phase == _CurrencyPhase.uncertain) {
-      label = 'SCAN AGAIN';
-      action = _scanAgain;
+    } else if (_sessionActive) {
+      label = 'STOP SCANNING';
+      action = _stopScan;
     } else {
       label = 'START SCANNING';
       action = null;

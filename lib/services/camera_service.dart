@@ -23,6 +23,7 @@ class CameraService with ChangeNotifier {
   CameraDescription? _camera;
   CameraController? _controller;
   bool _isInitializing = false;
+  Future<bool>? _initialization;
   String? _errorMessage;
   bool _isImageStreamActive = false;
 
@@ -135,21 +136,20 @@ class CameraService with ChangeNotifier {
   /// Initialize the single CameraController. The image stream is NOT started
   /// here; call [startImageStream] after setting the frame callback so the
   /// callback-linkage can never be missed.
-  Future<bool> initializeController() async {
+  Future<bool> initializeController() {
+    if (_controller?.value.isInitialized == true) return Future.value(true);
+    final pending = _initialization;
+    if (pending != null) return pending;
+    final future = _initializeController();
+    _initialization = future;
+    return future.whenComplete(() {
+      if (identical(_initialization, future)) _initialization = null;
+    });
+  }
+
+  Future<bool> _initializeController() async {
+    final watch = Stopwatch()..start();
     print('CAMERA_INIT_START');
-
-    if (_controller != null && _controller!.value.isInitialized) {
-      print('CAMERA_INIT_ALREADY_INITIALIZED');
-      return true;
-    }
-
-    if (_isInitializing) {
-      while (_isInitializing) {
-        await Future.delayed(const Duration(milliseconds: 50));
-      }
-      return _controller?.value.isInitialized ?? false;
-    }
-
     if (_camera == null && !await selectRearCamera()) {
       _errorMessage = 'No rear camera available.';
       notifyListeners();
@@ -168,7 +168,7 @@ class CameraService with ChangeNotifier {
       );
 
       await _controller!.initialize();
-      print('CAMERA_INIT_SUCCESS');
+      print('CAMERA_INIT_SUCCESS elapsed_ms=${watch.elapsedMilliseconds}');
       print('CAMERA_LENS_DIRECTION: ${_controller!.description.lensDirection}');
       print('CAMERA_SENSOR_ORIENTATION: ${_controller!.description.sensorOrientation}');
       print('CAMERA_PREVIEW_SIZE: ${_controller!.value.previewSize}');

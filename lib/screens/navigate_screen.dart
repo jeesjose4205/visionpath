@@ -314,9 +314,12 @@ int _lastTargetSessionId = 0;
       // Pre-warm the camera controller so START NAVIGATION reveals a live
       // preview immediately instead of a frozen black rectangle while the
       // camera wakes up (~1-2s on a cold start).
-      unawaited(
-        Provider.of<CameraService>(context, listen: false).initializeController(),
-      );
+      unawaited(() async {
+        await Provider.of<CameraService>(context, listen: false).initializeController();
+        if (mounted && !Platform.environment.containsKey('FLUTTER_TEST')) {
+          unawaited(SpeechCaptureService.instance.prepare());
+        }
+      }());
       _speakNavigationGreeting();
     });
   }
@@ -333,7 +336,9 @@ int _lastTargetSessionId = 0;
     // The hidden Google speech WebView (hosted at the bottom of the body)
     // must be bound to its loopback server once, or its recognizer never
     // becomes ready for a press-and-hold command.
-    unawaited(SpeechCaptureService.instance.webEngine.start());
+    unawaited(SpeechCaptureService.instance.webEngine.start().then((_) {
+      if (mounted) setState(() {});
+    }));
     // No wake-word or always-on listener here on purpose. Either would own a
     // second speech-recognition session and seize the microphone the instant a
     // hold ended, so the two engines would compete for the same audio.
@@ -684,10 +689,8 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
   // ------------------------------------------------------------
 
   void _onNavigateFrame(CameraImage image) {
-    print('NAVIGATE_FRAME_CALLBACK_RECEIVED');
     _latestCameraImage = image;
     _framesObserved++;
-    print('LATEST_CAMERA_IMAGE_SET: frame=$_framesObserved ${image.width}x${image.height}');
   }
 
   // ------------------------------------------------------------
@@ -707,13 +710,11 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
 
       // Never overlap inference calls.
       if (_inferenceInProgress) {
-        print('NAVIGATE_SKIPPED: inference in progress');
         return;
       }
 
       final CameraImage? image = _latestCameraImage;
       if (image == null) {
-        print('NAVIGATE_TICK_NO_IMAGE: cameraService.latestImage not set yet');
         return;
       }
 
@@ -748,7 +749,6 @@ _targetNavigation.setPipelineActive(true, runId: _runGeneration);
     }
 
     _inferenceTicks++;
-    print('NAVIGATE_TICK: $_inferenceTicks framesObserved=$_framesObserved');
 
     List<DetectedObject> detections;
     try {
