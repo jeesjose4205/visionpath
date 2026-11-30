@@ -82,13 +82,56 @@ void main() {
     expect(find.text('SOS Activated'), findsNothing);
   });
 
-  testWidgets('holding to the threshold activates exactly once', (tester) async {
+  testWidgets('confirmation is silent until exactly one second', (
+    tester,
+  ) async {
+    setPhone(tester);
+    await pumpSurface(tester);
+    final gesture = await tester.createGesture();
+    await gesture.down(centre(tester));
+    await tester.pump(const Duration(milliseconds: 999));
+    expect(hold.phase, SosHoldPhase.waiting);
+    expect(ticks, isEmpty);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(hold.phase, SosHoldPhase.countdown);
+    expect(ticks, <int>[5]);
+    await gesture.up();
+    await tester.pump();
+    expect(hold.phase, SosHoldPhase.ready);
+    expect(activated, 0);
+  });
+
+  testWidgets('short holds and pointer cancellation leave no stale timer', (
+    tester,
+  ) async {
+    setPhone(tester);
+    await pumpSurface(tester);
+    final first = await tester.createGesture();
+    await first.down(centre(tester));
+    await tester.pump(const Duration(milliseconds: 900));
+    await first.up();
+    await tester.pump(const Duration(seconds: 2));
+    expect(ticks, isEmpty);
+    expect(cancelled, 0);
+    final second = await tester.createGesture();
+    await second.down(centre(tester));
+    await tester.pump(const Duration(seconds: 1));
+    await second.cancel();
+    await tester.pump(const Duration(seconds: 6));
+    expect(activated, 0);
+    expect(cancelled, 1);
+  });
+
+  testWidgets('holding to the threshold activates exactly once', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
     final TestGesture g = await tester.createGesture();
     await g.down(centre(tester));
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
 
@@ -103,8 +146,9 @@ void main() {
     expect(activated, 1);
   });
 
-  testWidgets('a genuine hold released early cancels with feedback',
-      (tester) async {
+  testWidgets('a genuine hold released early cancels with feedback', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
@@ -122,8 +166,9 @@ void main() {
     expect(activated, 0, reason: 'a cancelled hold must not fire later');
   });
 
-  testWidgets('a second finger cannot hijack or abort the hold',
-      (tester) async {
+  testWidgets('a second finger cannot hijack or abort the hold', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
@@ -138,10 +183,13 @@ void main() {
     await second.up();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(cancelled, 0,
-        reason: 'the extra finger must not abort the real hold');
+    expect(
+      cancelled,
+      0,
+      reason: 'the extra finger must not abort the real hold',
+    );
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(activated, 1);
@@ -182,7 +230,7 @@ void main() {
 
     expect(cancelled, 0);
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(activated, 1);
@@ -196,7 +244,7 @@ void main() {
 
     final TestGesture first = await tester.createGesture();
     await first.down(c);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     await first.up();
@@ -215,8 +263,9 @@ void main() {
     expect(activated, 1, reason: 'activation must fire exactly once');
   });
 
-  testWidgets('a cancelled hold can be retried and then succeeds',
-      (tester) async {
+  testWidgets('a cancelled hold can be retried and then succeeds', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
@@ -232,11 +281,11 @@ void main() {
     expect(activated, 0);
 
     // The button must return to a clean ready state.
-    expect(find.text('Press & hold for 5 seconds'), findsOneWidget);
+    expect(find.text('Press & hold for 6 seconds'), findsOneWidget);
 
     final TestGesture retry = await tester.createGesture();
     await retry.down(c);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     await retry.up();
@@ -246,8 +295,9 @@ void main() {
     expect(cancelled, 1);
   });
 
-  testWidgets('the existing progress ring and label appear while holding',
-      (tester) async {
+  testWidgets('the existing progress ring and label appear while holding', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
@@ -263,14 +313,15 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('the button still renders its activated state and resets',
-      (tester) async {
+  testWidgets('the button still renders its activated state and resets', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpSurface(tester);
 
     final TestGesture g = await tester.createGesture();
     await g.down(centre(tester));
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     await g.up();
@@ -283,7 +334,7 @@ void main() {
     await tester.pump();
 
     expect(resets, 1);
-    expect(find.text('Press & hold for 5 seconds'), findsOneWidget);
+    expect(find.text('Press & hold for 6 seconds'), findsOneWidget);
   });
 
   testWidgets('disposing mid-hold never activates', (tester) async {

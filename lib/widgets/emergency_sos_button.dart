@@ -6,7 +6,7 @@ import '../services/settings_service.dart';
 import 'settings_scope.dart';
 
 /// Visual phases of the SOS hold.
-enum SosHoldPhase { ready, countdown, activated }
+enum SosHoldPhase { ready, waiting, countdown, activated }
 
 /// The single owner of the SOS press-and-hold state machine.
 ///
@@ -57,17 +57,11 @@ class SosHoldController extends ChangeNotifier {
   /// while holding does not cancel an intentional press.
   static const double cancelSlop = 28;
 
-  /// How long a press must last before releasing it counts as a cancelled hold.
-  ///
-  /// Now that the whole screen accepts the hold, every tap on Back, a contact
-  /// card or Call would otherwise be treated as an abandoned SOS hold and
-  /// announce "SOS cancelled". A press shorter than this is just a tap, so it
-  /// resets silently and leaves the control it landed on untouched.
-  static const Duration meaningfulHold = Duration(milliseconds: 500);
+  /// A silent intent window before any visible or audible countdown.
+  static const Duration holdConfirmation = Duration(milliseconds: 1000);
 
   Timer? _timer;
   Timer? _intentTimer;
-  bool _heldLongEnough = false;
   int? _pointer;
   Offset? _origin;
   SosHoldPhase _phase = SosHoldPhase.ready;
@@ -107,8 +101,13 @@ class SosHoldController extends ChangeNotifier {
     if (_phase == SosHoldPhase.activated) return;
     _pointer = event.pointer;
     _origin = event.position;
-    _beginIntentWindow();
-    _startCountdown();
+    _phase = SosHoldPhase.waiting;
+    _intentTimer = Timer(holdConfirmation, () {
+      _intentTimer = null;
+      if (_pointer != null && _phase == SosHoldPhase.waiting) {
+        _startCountdown();
+      }
+    });
   }
 
   void pointerMove(PointerMoveEvent event) {
@@ -118,32 +117,26 @@ class SosHoldController extends ChangeNotifier {
     // Sliding well clear of the press is a cancellation, not a hold. Without
     // this a finger that drifts away still runs the countdown to activation.
     if ((event.position - origin).distance > cancelSlop) {
-      _releasePointer();
-      _cancelCountdown();
+      cancel();
     }
   }
 
   void pointerUp(PointerEvent event) {
     // Ignore pointers that never owned the hold.
     if (_pointer != event.pointer) return;
-    final bool meaningful = _heldLongEnough;
-    _releasePointer();
-    if (_phase != SosHoldPhase.countdown) return;
-    _cancelCountdown(announce: meaningful);
+    cancel();
   }
 
-  /// Opens the window in which a press counts as a real hold attempt.
-  ///
-  /// Once [meaningfulHold] has elapsed the press is no longer "just a tap", so
-  /// abandoning it afterwards deserves the existing cancel feedback. A timer is
-  /// used rather than measuring elapsed time directly so the window follows the
-  /// same clock the countdown does.
-  void _beginIntentWindow() {
-    _intentTimer?.cancel();
-    _heldLongEnough = false;
-    _intentTimer = Timer(meaningfulHold, () {
-      _heldLongEnough = true;
-    });
+  /// Abandons an unfinished hold, including when the screen becomes inactive.
+  void cancel() {
+    final bool wasCountdown = _phase == SosHoldPhase.countdown;
+    _releasePointer();
+    _timer?.cancel();
+    _timer = null;
+    if (_phase == SosHoldPhase.waiting || wasCountdown) {
+      _setPhase(SosHoldPhase.ready);
+      if (wasCountdown) onCancelled?.call();
+    }
   }
 
   /// Called on pointer cancel as well, where the intent is always to abandon.
@@ -157,7 +150,7 @@ class SosHoldController extends ChangeNotifier {
   }
 
   void _startCountdown() {
-    if (_phase != SosHoldPhase.ready) return;
+    if (_phase != SosHoldPhase.waiting) return;
     // Snapshot the configured duration for this hold and start counting from it.
     _holdSeconds = holdSeconds;
     _remaining = _holdSeconds;
@@ -179,18 +172,6 @@ class SosHoldController extends ChangeNotifier {
       notifyListeners();
       onTick?.call(next);
     });
-  }
-
-  void _cancelCountdown({bool announce = true}) {
-    if (_phase != SosHoldPhase.countdown) {
-      _heldLongEnough = false;
-      return;
-    }
-    _timer?.cancel();
-    _timer = null;
-    _heldLongEnough = false;
-    _setPhase(SosHoldPhase.ready);
-    if (announce) onCancelled?.call();
   }
 
   void _setPhase(SosHoldPhase phase) {
@@ -227,10 +208,7 @@ class SosHoldController extends ChangeNotifier {
 /// drives from its own full-surface Listener. Holding the button and holding
 /// anywhere else on the screen are therefore literally the same code path.
 class EmergencySOSButton extends StatefulWidget {
-  const EmergencySOSButton({
-    super.key,
-    required this.controller,
-  });
+  const EmergencySOSButton({super.key, required this.controller});
 
   final SosHoldController controller;
 
@@ -287,6 +265,7 @@ class _EmergencySOSButtonState extends State<EmergencySOSButton>
   double get _pulseAmplitude {
     switch (_hold.phase) {
       case SosHoldPhase.ready:
+      case SosHoldPhase.waiting:
         return 0.018;
       case SosHoldPhase.countdown:
         return 0.045;
@@ -310,23 +289,25 @@ class _EmergencySOSButtonState extends State<EmergencySOSButton>
             ? 'SOS Activated'
             : isCountdown
             ? 'Keep holding... releasing cancels'
-            : 'Press & hold for $holdSeconds seconds';
-        final labelColor =
-            isActivated ? _mainRed : isCountdown ? _amber : _ink;
+            : 'Press & hold for ${holdSeconds + 1} seconds';
+        final labelColor = isActivated
+            ? _mainRed
+            : isCountdown
+            ? _amber
+            : _ink;
 
         return AnimatedBuilder(
           animation: _pulse,
           builder: (context, _) {
             final t = _pulse.value;
             final scale = 1 + t * _pulseAmplitude;
-            final glow =
-                14 + t * (isActivated ? 26.0 : 12).toDouble();
+            final glow = 14 + t * (isActivated ? 26.0 : 12).toDouble();
 
             final circle = Semantics(
               label: isActivated
                   ? 'SOS activated. Tap reset to return to ready.'
                   : 'SOS button. Press and hold for '
-                        '$holdSeconds seconds to activate.',
+                        '${holdSeconds + 1} seconds to activate.',
               toggled: isActivated,
               button: true,
               child: Transform.scale(
@@ -339,11 +320,7 @@ class _EmergencySOSButtonState extends State<EmergencySOSButton>
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFFFF5C63),
-                        _mainRed,
-                        Color(0xFF9B1C12),
-                      ],
+                      colors: [Color(0xFFFF5C63), _mainRed, Color(0xFF9B1C12)],
                     ),
                     border: Border.all(
                       color: Colors.white,
@@ -374,8 +351,9 @@ class _EmergencySOSButtonState extends State<EmergencySOSButton>
                             valueColor: AlwaysStoppedAnimation<Color>(
                               isCountdown ? _amberLight : Colors.white,
                             ),
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.22),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.22,
+                            ),
                           ),
                         ),
                       Column(

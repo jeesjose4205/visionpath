@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visionpath/screens/emergency_screen.dart';
@@ -43,13 +43,12 @@ void main() {
     final TestGesture g = await tester.createGesture();
     await g.down(at);
     await tester.pump();
-    for (int i = 0; i < SosHoldController.holdSeconds; i++) {
+    for (int i = 0; i < SosHoldController.holdSeconds + 1; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     await g.up();
     await tester.pump();
   }
-
 
   /// Asserts SOS actually started.
   ///
@@ -96,14 +95,6 @@ void main() {
     expectActivated(tester, 'right side');
   });
 
-  testWidgets('holding the top area activates', (tester) async {
-    setPhone(tester);
-    await pumpScreen(tester);
-
-    await holdAt(tester, const Offset(200, 70));
-    expectActivated(tester, 'top area');
-  });
-
   testWidgets('holding the bottom area activates', (tester) async {
     setPhone(tester);
     await pumpScreen(tester);
@@ -112,8 +103,9 @@ void main() {
     expectActivated(tester, 'bottom area');
   });
 
-  testWidgets('a quick tap anywhere does NOT activate or announce a cancel',
-      (tester) async {
+  testWidgets('a quick tap anywhere does NOT activate or announce a cancel', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpScreen(tester);
 
@@ -133,6 +125,57 @@ void main() {
 
     await tester.pump(const Duration(seconds: 7));
     expect(find.text('SOS Activated'), findsNothing);
+  });
+
+  testWidgets('backgrounding cancels a countdown', (tester) async {
+    setPhone(tester);
+    await pumpScreen(tester);
+    final gesture = await tester.createGesture();
+    await gesture.down(const Offset(200, 430));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Keep holding... releasing cancels'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 8));
+    expect(SosService.instance.session.canReset, isFalse);
+    expect(find.text('Keep holding... releasing cancels'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await gesture.up();
+  });
+
+  testWidgets('covering the emergency route cancels a countdown', (
+    tester,
+  ) async {
+    setPhone(tester);
+    await pumpScreen(tester);
+    final gesture = await tester.createGesture();
+    await gesture.down(const Offset(200, 430));
+    await tester.pump(const Duration(seconds: 2));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Other route')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 8));
+    expect(SosService.instance.session.canReset, isFalse);
+    navigator.pop();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Keep holding... releasing cancels'), findsNothing);
+    await gesture.up();
+  });
+
+  testWidgets('holding an interactive control does not start SOS', (
+    tester,
+  ) async {
+    setPhone(tester);
+    await pumpScreen(tester);
+    final gesture = await tester.createGesture();
+    await gesture.down(tester.getCenter(find.byIcon(Icons.arrow_back_rounded)));
+    await tester.pump(const Duration(seconds: 7));
+    expect(SosService.instance.session.canReset, isFalse);
+    expect(find.text('Keep holding... releasing cancels'), findsNothing);
+    await gesture.cancel();
   });
 
   testWidgets('the back button still navigates back', (tester) async {
@@ -180,15 +223,18 @@ void main() {
     await pumpScreen(tester);
 
     final Object before = SettingsService.instance.alertMode;
-    await tester.tap(find.byIcon(SoundModeButton.iconFor(SettingsService.instance.alertMode)));
+    await tester.tap(
+      find.byIcon(SoundModeButton.iconFor(SettingsService.instance.alertMode)),
+    );
     await tester.pump();
 
     expect(SettingsService.instance.alertMode, isNot(before));
     expect(find.text('SOS Activated'), findsNothing);
   });
 
-  testWidgets('a hold that activates SOS never offers a second Call button',
-      (tester) async {
+  testWidgets('a hold that activates SOS never offers a second Call button', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpScreen(tester);
 
@@ -202,8 +248,9 @@ void main() {
     expect(find.text('Reset SOS'), findsOneWidget);
   });
 
-  testWidgets('the screen no longer opens anything by horizontal swipe',
-      (tester) async {
+  testWidgets('the screen no longer opens anything by horizontal swipe', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpScreen(tester);
 

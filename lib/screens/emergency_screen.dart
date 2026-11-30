@@ -29,7 +29,8 @@ class EmergencyScreen extends StatefulWidget {
   State<EmergencyScreen> createState() => _EmergencyScreenState();
 }
 
-class _EmergencyScreenState extends State<EmergencyScreen> {
+class _EmergencyScreenState extends State<EmergencyScreen>
+    with WidgetsBindingObserver {
   static const Color _ink = Color(0xFF15233D);
   static const Color _sub = Color(0xFF718096);
   static const Color _accent = Color(0xFF1769E0);
@@ -46,7 +47,8 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   /// The app-wide contact store, so the emergency flow and this screen always
   /// see the same list rather than two divergent copies.
-  final EmergencyContactService _contactService = EmergencyContactService.instance;
+  final EmergencyContactService _contactService =
+      EmergencyContactService.instance;
 
   final VoiceService _voice = VoiceService();
 
@@ -69,6 +71,25 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   /// run the exact same countdown and trigger the exact same activation. The
   /// button renders this controller; it does not own a second copy of it.
   late final SosHoldController _hold;
+  final Set<int> _controlPointers = <int>{};
+
+  Widget _excludeControl(Widget child) => Listener(
+    onPointerDown: (event) => _controlPointers.add(event.pointer),
+    onPointerUp: (event) => _controlPointers.remove(event.pointer),
+    onPointerCancel: (event) => _controlPointers.remove(event.pointer),
+    child: child,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context)?.isCurrent == false) _hold.cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _hold.cancel();
+  }
 
   bool _voiceEnabled = true;
   _SosStatus _status = _SosStatus.ready;
@@ -87,6 +108,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _hold = SosHoldController(
       onActivated: _onActivated,
       onTick: _onTick,
@@ -119,9 +141,8 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     // language are applied centrally by VoiceService and are no longer set
     // here. The voice-guidance/mute combination is kept as intent so the
     // SOS status line keeps behaving exactly as before.
-    _voiceEnabled = s.voiceGuidanceEnabled &&
-        !s.globalVoiceMuted &&
-        !s.vibrateMode;
+    _voiceEnabled =
+        s.voiceGuidanceEnabled && !s.globalVoiceMuted && !s.vibrateMode;
     // Only re-seed the idle countdown when no hold is in flight; resetting it
     // mid-hold would jump the number back while the timer kept running.
     if (!_hold.isCountdown && !_hold.isActivated) {
@@ -143,6 +164,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     SettingsService.instance.removeListener(_applySettings);
     _contactService.removeListener(_onContactsChanged);
     // Only the observer is removed. The SOS session deliberately keeps running
@@ -188,7 +210,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
       _status = _SosStatus.ready;
       _countdown = _holdSeconds;
     });
-    _voice.speak('SOS cancelled.');
+    _voice.stop();
     showMessage(context, 'SOS cancelled.');
   }
 
@@ -211,8 +233,9 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   /// never asks the user to choose anyone. It uses the same direct-call path so
   /// an explicit tap also connects without a second confirmation.
   Future<void> _callContact(EmergencyContact contact) async {
-    final SosCallResult result =
-        await const SosPlatform().placeDirectCall(contact.phone);
+    final SosCallResult result = await const SosPlatform().placeDirectCall(
+      contact.phone,
+    );
     if (!mounted) return;
     if (result.succeeded) {
       showMessage(context, 'Calling ${contact.name}.');
@@ -325,15 +348,16 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
       // screen can ever open by swiping from here; leave it with the back
       // button and the system back gesture, which pop to the previous screen.
       //
-      // The Listener is what makes the hold work ANYWHERE on this screen. A raw
-      // Listener observes without consuming, so every control underneath (back,
-      // sound mode, contact cards, Call, add contact, reset) still receives its
-      // normal taps: a quick press starts and abandons the hold in well under a
-      // second without announcing anything, and only a genuine sustained press
-      // runs the SOS countdown.
+      // Observe holds on the screen while excluding interactive controls.
+      // The first second is silent and does not start the countdown.
       body: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: _hold.pointerDown,
+        onPointerDown: (event) {
+          if (!_sos.session.canReset &&
+              !_controlPointers.contains(event.pointer)) {
+            _hold.pointerDown(event);
+          }
+        },
         onPointerMove: _hold.pointerMove,
         onPointerUp: _hold.pointerUp,
         onPointerCancel: _hold.pointerCancel,
@@ -376,7 +400,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                         child: _buildSosPanel(),
                       ),
                       const Spacer(),
-                      _buildContactsCard(cardH),
+                      _excludeControl(_buildContactsCard(cardH)),
                       const SizedBox(height: 10),
                       EmergencyLocationCard(session: _sos.session),
                       const SizedBox(height: 10),
@@ -404,11 +428,13 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   Widget _buildHeader() {
     return Row(
       children: [
-        _CircleButton(
-          icon: Icons.arrow_back_rounded,
-          tooltip: 'Back',
-          color: _ink,
-          onTap: () => Navigator.of(context).pop(),
+        _excludeControl(
+          _CircleButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back',
+            color: _ink,
+            onTap: () => Navigator.of(context).pop(),
+          ),
         ),
         const SizedBox(width: 12),
         const Expanded(
@@ -435,13 +461,15 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
           listenable: SettingsService.instance,
           builder: (context, _) {
             final mode = SettingsService.instance.alertMode;
-            return _CircleButton(
-              icon: SoundModeButton.iconFor(mode),
-              tooltip: SoundModeButton.labelFor(mode),
-              color: mode == AlertMode.muted
-                  ? const Color(0xFF9AA4B2)
-                  : _accent,
-              onTap: SoundModeButton.toggle,
+            return _excludeControl(
+              _CircleButton(
+                icon: SoundModeButton.iconFor(mode),
+                tooltip: SoundModeButton.labelFor(mode),
+                color: mode == AlertMode.muted
+                    ? const Color(0xFF9AA4B2)
+                    : _accent,
+                onTap: SoundModeButton.toggle,
+              ),
             );
           },
         ),
@@ -457,41 +485,41 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     final SosSession live = _sos.session;
     // Null means the service has no live session, so the hold UI is in charge.
     final SosState? state = live.canReset ? live.state : null;
-    final bool countingDown =
-        _status == _SosStatus.activating && state == null;
+    final bool countingDown = _status == _SosStatus.activating && state == null;
 
     final (Color bg, Color fg, Color dot, String text) = switch (state) {
       SosState.activating => (
-          const Color(0xFFFFF4E0),
-          const Color(0xFFB26A00),
-          const Color(0xFFE6A700),
-          'ACTIVATING',
-        ),
+        const Color(0xFFFFF4E0),
+        const Color(0xFFB26A00),
+        const Color(0xFFE6A700),
+        'ACTIVATING',
+      ),
       SosState.active => (
-          const Color(0xFFFFE8E8),
-          const Color(0xFFC62828),
-          const Color(0xFFFF5C63),
-          'SOS ACTIVE',
-        ),
+        const Color(0xFFFFE8E8),
+        const Color(0xFFC62828),
+        const Color(0xFFFF5C63),
+        'SOS ACTIVE',
+      ),
       SosState.resetting => (
-          const Color(0xFFF1F5F9),
-          const Color(0xFF475569),
-          const Color(0xFF94A3B8),
-          'STOPPING',
-        ),
-      _ => countingDown
-          ? (
-              const Color(0xFFFFF4E0),
-              const Color(0xFFB26A00),
-              const Color(0xFFE6A700),
-              'ACTIVATING · $_countdown',
-            )
-          : (
-              const Color(0xFFE4F8EF),
-              const Color(0xFF15805A),
-              const Color(0xFF2EBD6E),
-              'READY',
-            ),
+        const Color(0xFFF1F5F9),
+        const Color(0xFF475569),
+        const Color(0xFF94A3B8),
+        'STOPPING',
+      ),
+      _ =>
+        countingDown
+            ? (
+                const Color(0xFFFFF4E0),
+                const Color(0xFFB26A00),
+                const Color(0xFFE6A700),
+                'ACTIVATING · $_countdown',
+              )
+            : (
+                const Color(0xFFE4F8EF),
+                const Color(0xFF15805A),
+                const Color(0xFF2EBD6E),
+                'READY',
+              ),
     };
 
     return Container(
@@ -523,10 +551,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                 Container(
                   width: 8,
                   height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: dot,
-                  ),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -566,60 +591,60 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     final SosSession s = _sos.session;
 
     /// One status row: an icon, a label, and an optional explanation.
-  Widget _buildStatusRow({
-    required String label,
-    required SosStep step,
-    required bool done,
-    String? detail,
-  }) {
-    final Color color = done
-        ? const Color(0xFF15805A)
-        : step == SosStep.pending
-            ? _sub
-            : const Color(0xFFB26A00);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            done
-                ? Icons.check_circle_rounded
-                : step == SosStep.pending
-                    ? Icons.circle_outlined
-                    : Icons.pending_rounded,
-            size: 15,
-            color: color,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (detail != null && detail.isNotEmpty)
+    Widget _buildStatusRow({
+      required String label,
+      required SosStep step,
+      required bool done,
+      String? detail,
+    }) {
+      final Color color = done
+          ? const Color(0xFF15805A)
+          : step == SosStep.pending
+          ? _sub
+          : const Color(0xFFB26A00);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              done
+                  ? Icons.check_circle_rounded
+                  : step == SosStep.pending
+                  ? Icons.circle_outlined
+                  : Icons.pending_rounded,
+              size: 15,
+              color: color,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    detail,
-                    style: const TextStyle(
-                      color: _sub,
-                      fontSize: 11,
-                      height: 1.3,
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-              ],
+                  if (detail != null && detail.isNotEmpty)
+                    Text(
+                      detail,
+                      style: const TextStyle(
+                        color: _sub,
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       child: Column(
@@ -954,8 +979,9 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
     setState(() {
-      _nameError =
-          EmergencyContactService.isValidName(name) ? null : 'Enter a name.';
+      _nameError = EmergencyContactService.isValidName(name)
+          ? null
+          : 'Enter a name.';
       _phoneError = EmergencyContactService.isValidPhone(phone)
           ? null
           : 'Enter a valid phone number.';
@@ -992,9 +1018,7 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.done,
               inputFormatters: [
-                FilteringTextInputFormatter.allow(
-                  RegExp(r'[0-9+\-() ]'),
-                ),
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-() ]')),
                 LengthLimitingTextInputFormatter(20),
               ],
               onSubmitted: (_) => _submit(),
@@ -1041,9 +1065,7 @@ void showMessage(BuildContext context, String message) {
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(18),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         duration: const Duration(seconds: 2),
       ),
     );

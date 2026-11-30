@@ -444,12 +444,14 @@ class VoiceService {
 
   Future<void> _speak(String message) async {
     if (!_enabled) return;
+    final int generation = _speechGeneration;
     await _ensureInitialized();
-    if (_tts == null) return;
+    if (_tts == null || generation != _speechGeneration || !_enabled) return;
     _speaking = true;
     try {
       print('VOICE_SPEAK: $message');
       await _tts!.stop();
+      if (generation != _speechGeneration || !_enabled) return;
       await _tts!.speak(message);
     } catch (e) {
       print('VOICE_SPEAK_FAILED: $e');
