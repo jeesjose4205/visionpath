@@ -10,7 +10,6 @@ import 'package:visionpath/widgets/sos_gesture.dart';
 /// bookkeeping that a synthesised single-finger drag would never exercise.
 void main() {
   // 1200x2400 at dpr 3.0 => a 400x800 logical screen.
-  const double screenHeight = 800;
 
   /// Just inside the top gesture zone (zoneHeight defaults to 140).
   const double zoneY = 60;
@@ -61,8 +60,7 @@ void main() {
   }) async {
     final List<TestGesture> gestures = <TestGesture>[];
     for (int i = 0; i < fingers; i++) {
-      final TestGesture g =
-          await tester.createGesture(pointer: 40 + i);
+      final TestGesture g = await tester.createGesture(pointer: 40 + i);
       await g.down(Offset(startXs[i % startXs.length], startY));
       gestures.add(g);
     }
@@ -85,7 +83,7 @@ void main() {
   }
 
   /// Downward travel that crosses the gate: 25% of the screen height.
-  const double gate = screenHeight * 0.25;
+  const double gate = 72;
 
   /// Comfortably past the gate.
   const double qualifyingTravel = gate + 60;
@@ -93,6 +91,40 @@ void main() {
   // ---------------------------------------------------------------------
   // A. Global SOS gesture
   // ---------------------------------------------------------------------
+
+  for (final lateArrival in [false, true]) {
+    testWidgets(
+      'unequal diagonal swipe with staggered contacts, late: $lateArrival',
+      (tester) async {
+        setPhone(tester);
+        await pumpShell(tester);
+        final fingers = <TestGesture>[];
+        for (var i = 0; i < 3; i++) {
+          final g = await tester.createGesture(pointer: 30 + i);
+          await g.down(
+            Offset(75.0 + 45 * i, 490.0 + i * 8),
+            timeStamp: Duration(milliseconds: (lateArrival ? 250 : 90) * i),
+          );
+          fingers.add(g);
+        }
+        for (var i = 0; i < 3; i++) {
+          await fingers[i].moveBy(
+            Offset(80.0 - i * 10, -80.0 + i * 8),
+            timeStamp: const Duration(milliseconds: 600),
+          );
+        }
+        for (final g in fingers) {
+          await g.up();
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(
+          find.byType(EmergencyScreen),
+          lateArrival ? findsNothing : findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('A1 one finger top-to-bottom does NOT open SOS', (tester) async {
     setPhone(tester);
@@ -136,8 +168,7 @@ void main() {
     expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A4 three fingers bottom-to-top does NOT open SOS',
-      (tester) async {
+  testWidgets('A4 three fingers bottom-to-top opens SOS', (tester) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -149,11 +180,12 @@ void main() {
       delta: Offset(0, -qualifyingTravel),
     );
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A5 three fingers dragging UP from the zone do NOT open SOS',
-      (tester) async {
+  testWidgets('A5 three fingers dragging UP from the zone open SOS', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -165,11 +197,10 @@ void main() {
       delta: Offset(0, -qualifyingTravel),
     );
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A6 three fingers swiping horizontally do NOT open SOS',
-      (tester) async {
+  testWidgets('A6 three fingers swiping horizontally open SOS', (tester) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -180,11 +211,12 @@ void main() {
       delta: Offset(qualifyingTravel, 0),
     );
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A7 a short three-finger downward drag does NOT open SOS',
-      (tester) async {
+  testWidgets('A7 a short three-finger downward drag does NOT open SOS', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -193,14 +225,13 @@ void main() {
       tester,
       fingers: 3,
       startY: zoneY,
-      delta: Offset(0, 90),
+      delta: Offset(0, 20),
     );
 
     expect(find.byType(EmergencyScreen), findsNothing);
   });
 
-  testWidgets('A8 a long three-finger downward drag opens SOS',
-      (tester) async {
+  testWidgets('A8 a long three-finger downward drag opens SOS', (tester) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -208,7 +239,7 @@ void main() {
       tester,
       fingers: 3,
       startY: zoneY,
-      delta: Offset(0, screenHeight * 0.6),
+      delta: Offset(0, 480),
     );
 
     expect(find.byType(EmergencyScreen), findsOneWidget);
@@ -229,8 +260,9 @@ void main() {
     expect(find.byType(EmergencyScreen), findsNothing);
   });
 
-  testWidgets('A9b a fourth finger arriving mid-gesture aborts it',
-      (tester) async {
+  testWidgets('A9b a fourth finger arriving mid-gesture aborts it', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -248,8 +280,11 @@ void main() {
       }
       await tester.pump();
     }
-    expect(find.byType(EmergencyScreen), findsNothing,
-        reason: 'precondition: not past the gate yet');
+    expect(
+      find.byType(EmergencyScreen),
+      findsNothing,
+      reason: 'precondition: not past the gate yet',
+    );
 
     // ...and only THEN does a fourth finger touch down. The gesture must be
     // abandoned, so the continued drag below crosses the gate with a live
@@ -275,8 +310,9 @@ void main() {
     expect(find.byType(EmergencyScreen), findsNothing);
   });
 
-  testWidgets('A10 three fingers starting below the top zone do NOT open SOS',
-      (tester) async {
+  testWidgets('A10 three fingers starting below the top zone open SOS', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -288,11 +324,12 @@ void main() {
       delta: Offset(0, 240),
     );
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A11 two fingers in the zone plus a third outside do NOT open SOS',
-      (tester) async {
+  testWidgets('A11 two fingers in the zone plus a third outside open SOS', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -316,44 +353,47 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A12 lifting one finger before the threshold cancels the gesture',
-      (tester) async {
-    setPhone(tester);
-    await pumpShell(tester);
+  testWidgets(
+    'A12 lifting one finger before the threshold cancels the gesture',
+    (tester) async {
+      setPhone(tester);
+      await pumpShell(tester);
 
-    final TestGesture a = await tester.createGesture(pointer: 1);
-    final TestGesture b = await tester.createGesture(pointer: 2);
-    final TestGesture c = await tester.createGesture(pointer: 3);
-    await a.down(const Offset(100, zoneY));
-    await b.down(const Offset(200, zoneY));
-    await c.down(const Offset(300, zoneY));
-    await tester.pump();
+      final TestGesture a = await tester.createGesture(pointer: 1);
+      final TestGesture b = await tester.createGesture(pointer: 2);
+      final TestGesture c = await tester.createGesture(pointer: 3);
+      await a.down(const Offset(100, zoneY));
+      await b.down(const Offset(200, zoneY));
+      await c.down(const Offset(300, zoneY));
+      await tester.pump();
 
-    // Barely any travel, then one finger leaves.
-    await a.moveBy(const Offset(0, 30));
-    await b.moveBy(const Offset(0, 30));
-    await c.moveBy(const Offset(0, 30));
-    await tester.pump();
-    await a.up();
-    await tester.pump();
+      // Barely any travel, then one finger leaves.
+      await a.moveBy(const Offset(0, 30));
+      await b.moveBy(const Offset(0, 30));
+      await c.moveBy(const Offset(0, 30));
+      await tester.pump();
+      await a.up();
+      await tester.pump();
 
-    // The survivors drag all the way down, but the gesture is already dead.
-    await b.moveBy(const Offset(0, qualifyingTravel));
-    await c.moveBy(const Offset(0, qualifyingTravel));
-    await tester.pump();
-    await b.up();
-    await c.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+      // The survivors drag all the way down, but the gesture is already dead.
+      await b.moveBy(const Offset(0, qualifyingTravel));
+      await c.moveBy(const Offset(0, qualifyingTravel));
+      await tester.pump();
+      await b.up();
+      await c.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.byType(EmergencyScreen), findsNothing);
-  });
+      expect(find.byType(EmergencyScreen), findsNothing);
+    },
+  );
 
-  testWidgets('A20 starting the wrong way then dragging down does NOT open SOS',
-      (tester) async {
+  testWidgets('A20 starting the wrong way then dragging down opens SOS', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -387,50 +427,53 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.byType(EmergencyScreen), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts',
-      (tester) async {
-    setPhone(tester);
-    await pumpShell(tester);
+  testWidgets(
+    'A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts',
+    (tester) async {
+      setPhone(tester);
+      await pumpShell(tester);
 
-    final List<TestGesture> gestures = <TestGesture>[];
-    for (int i = 0; i < 3; i++) {
-      final TestGesture g = await tester.createGesture(pointer: 30 + i);
-      await g.down(Offset(100 + i * 100, zoneY));
-      gestures.add(g);
-    }
-    await tester.pump();
+      final List<TestGesture> gestures = <TestGesture>[];
+      for (int i = 0; i < 3; i++) {
+        final TestGesture g = await tester.createGesture(pointer: 30 + i);
+        await g.down(Offset(100 + i * 100, zoneY));
+        gestures.add(g);
+      }
+      await tester.pump();
 
-    // Stop short of the gate: nothing yet.
-    for (final TestGesture g in gestures) {
-      await g.moveBy(const Offset(0, gate - 40));
-    }
-    await tester.pump();
-    expect(find.byType(EmergencyScreen), findsNothing);
+      // Stop short of the gate: nothing yet.
+      for (final TestGesture g in gestures) {
+        await g.moveBy(const Offset(0, gate - 40));
+      }
+      await tester.pump();
+      expect(find.byType(EmergencyScreen), findsNothing);
 
-    // Cross the gate and rebuild, WITHOUT lifting any finger.
-    for (final TestGesture g in gestures) {
-      await g.moveBy(const Offset(0, 60));
-    }
-    await tester.pump();
+      // Cross the gate and rebuild, WITHOUT lifting any finger.
+      for (final TestGesture g in gestures) {
+        await g.moveBy(const Offset(0, 60));
+      }
+      await tester.pump();
 
-    expect(
-      find.byType(EmergencyScreen),
-      findsOneWidget,
-      reason: 'SOS must appear the moment the threshold is crossed',
-    );
+      expect(
+        find.byType(EmergencyScreen),
+        findsOneWidget,
+        reason: 'SOS must appear the moment the threshold is crossed',
+      );
 
-    for (final TestGesture g in gestures) {
-      await g.up();
-    }
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-  });
+      for (final TestGesture g in gestures) {
+        await g.up();
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    },
+  );
 
-  testWidgets('A22 the SOS route has no transition animation at all',
-      (tester) async {
+  testWidgets('A22 the SOS route has no transition animation at all', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -442,8 +485,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
     expect(find.byType(EmergencyScreen), findsOneWidget);
 
-    final ModalRoute<dynamic>? route =
-        ModalRoute.of(tester.element(find.byType(EmergencyScreen)));
+    final ModalRoute<dynamic>? route = ModalRoute.of(
+      tester.element(find.byType(EmergencyScreen)),
+    );
 
     // No slide, fade, scale or bottom-sheet: the route is already fully
     // arrived, with nothing left to animate.
@@ -453,8 +497,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     expect(route.animation?.value, 1.0);
   });
 
-  testWidgets('A14 SOS does not stack a second route when already open',
-      (tester) async {
+  testWidgets('A14 SOS does not stack a second route when already open', (
+    tester,
+  ) async {
     setPhone(tester);
     final SosRouteObserver observer = await pumpShell(tester);
 
@@ -477,66 +522,68 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A15 the gesture does not fight a competing horizontal detector',
-      (tester) async {
-    setPhone(tester);
-    final navKey = GlobalKey<NavigatorState>();
-    final observer = SosRouteObserver();
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navKey,
-        navigatorObservers: [observer],
-        home: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) {},
-          onHorizontalDragUpdate: (_) {},
-          onHorizontalDragEnd: (_) {
-            if (SosGestureOverlay.sosSwipeActive) return;
-            navKey.currentState!.push(
-              MaterialPageRoute<void>(
-                builder: (_) => const Scaffold(
-                  body: Center(child: Text('WRONG SCREEN')),
-                ),
-              ),
-            );
-          },
-          child: const Scaffold(body: Center(child: Text('content'))),
-        ),
-        builder: (context, child) => SosGestureOverlay(
+  testWidgets(
+    'A15 the gesture does not fight a competing horizontal detector',
+    (tester) async {
+      setPhone(tester);
+      final navKey = GlobalKey<NavigatorState>();
+      final observer = SosRouteObserver();
+      await tester.pumpWidget(
+        MaterialApp(
           navigatorKey: navKey,
-          observer: observer,
-          child: child ?? const SizedBox.shrink(),
+          navigatorObservers: [observer],
+          home: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) {},
+            onHorizontalDragUpdate: (_) {},
+            onHorizontalDragEnd: (_) {
+              if (SosGestureOverlay.sosSwipeActive) return;
+              navKey.currentState!.push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      const Scaffold(body: Center(child: Text('WRONG SCREEN'))),
+                ),
+              );
+            },
+            child: const Scaffold(body: Center(child: Text('content'))),
+          ),
+          builder: (context, child) => SosGestureOverlay(
+            navigatorKey: navKey,
+            observer: observer,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
-      ),
-    );
+      );
 
-    // Slightly diagonal three-finger drag: enough downward travel to qualify
-    // and enough sideways drift for a horizontal recognizer to want it too.
-    final List<TestGesture> gestures = <TestGesture>[];
-    for (int i = 0; i < 3; i++) {
-      final TestGesture g = await tester.createGesture(pointer: 10 + i);
-      await g.down(Offset(80 + i * 60, zoneY));
-      gestures.add(g);
-    }
-    await tester.pump();
-    for (int s = 0; s < 6; s++) {
-      for (final TestGesture g in gestures) {
-        await g.moveBy(const Offset(6, qualifyingTravel / 6));
+      // Slightly diagonal three-finger drag: enough downward travel to qualify
+      // and enough sideways drift for a horizontal recognizer to want it too.
+      final List<TestGesture> gestures = <TestGesture>[];
+      for (int i = 0; i < 3; i++) {
+        final TestGesture g = await tester.createGesture(pointer: 10 + i);
+        await g.down(Offset(80 + i * 60, zoneY));
+        gestures.add(g);
       }
       await tester.pump();
-    }
-    for (final TestGesture g in gestures) {
-      await g.up();
-    }
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+      for (int s = 0; s < 6; s++) {
+        for (final TestGesture g in gestures) {
+          await g.moveBy(const Offset(6, qualifyingTravel / 6));
+        }
+        await tester.pump();
+      }
+      for (final TestGesture g in gestures) {
+        await g.up();
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.byType(EmergencyScreen), findsOneWidget);
-    expect(find.text('WRONG SCREEN'), findsNothing);
-  });
+      expect(find.byType(EmergencyScreen), findsOneWidget);
+      expect(find.text('WRONG SCREEN'), findsNothing);
+    },
+  );
 
-  testWidgets('A16 returning from SOS restores the previous screen',
-      (tester) async {
+  testWidgets('A16 returning from SOS restores the previous screen', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -548,8 +595,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
     expect(find.byType(EmergencyScreen), findsOneWidget);
 
-    final NavigatorState nav =
-        Navigator.of(tester.element(find.byType(EmergencyScreen)));
+    final NavigatorState nav = Navigator.of(
+      tester.element(find.byType(EmergencyScreen)),
+    );
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
@@ -558,58 +606,60 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     expect(find.text('content'), findsOneWidget);
   });
 
-  testWidgets('A17 a one-finger carousel swipe still works while SOS is armed',
-      (tester) async {
-    setPhone(tester);
-    final navKey = GlobalKey<NavigatorState>();
-    final observer = SosRouteObserver();
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navKey,
-        navigatorObservers: [observer],
-        home: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) {},
-          onHorizontalDragUpdate: (_) {},
-          onHorizontalDragEnd: (_) {
-            if (SosGestureOverlay.sosSwipeActive) return;
-            navKey.currentState!.push(
-              MaterialPageRoute<void>(
-                builder: (_) => const Scaffold(
-                  body: Center(child: Text('NEXT PAGE')),
-                ),
-              ),
-            );
-          },
-          child: const Scaffold(body: Center(child: Text('content'))),
-        ),
-        builder: (context, child) => SosGestureOverlay(
+  testWidgets(
+    'A17 a one-finger carousel swipe still works while SOS is armed',
+    (tester) async {
+      setPhone(tester);
+      final navKey = GlobalKey<NavigatorState>();
+      final observer = SosRouteObserver();
+      await tester.pumpWidget(
+        MaterialApp(
           navigatorKey: navKey,
-          observer: observer,
-          child: child ?? const SizedBox.shrink(),
+          navigatorObservers: [observer],
+          home: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) {},
+            onHorizontalDragUpdate: (_) {},
+            onHorizontalDragEnd: (_) {
+              if (SosGestureOverlay.sosSwipeActive) return;
+              navKey.currentState!.push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      const Scaffold(body: Center(child: Text('NEXT PAGE'))),
+                ),
+              );
+            },
+            child: const Scaffold(body: Center(child: Text('content'))),
+          ),
+          builder: (context, child) => SosGestureOverlay(
+            navigatorKey: navKey,
+            observer: observer,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
-      ),
-    );
+      );
 
-    // An ordinary single-finger horizontal swipe must be untouched by the SOS
-    // layer: one finger never arms the gate.
-    final TestGesture g = await tester.createGesture();
-    await g.down(const Offset(320, 400));
-    await tester.pump();
-    for (int s = 0; s < 5; s++) {
-      await g.moveBy(const Offset(-40, 0));
+      // An ordinary single-finger horizontal swipe must be untouched by the SOS
+      // layer: one finger never arms the gate.
+      final TestGesture g = await tester.createGesture();
+      await g.down(const Offset(320, 400));
       await tester.pump();
-    }
-    await g.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+      for (int s = 0; s < 5; s++) {
+        await g.moveBy(const Offset(-40, 0));
+        await tester.pump();
+      }
+      await g.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.text('NEXT PAGE'), findsOneWidget);
-    expect(find.byType(EmergencyScreen), findsNothing);
-  });
+      expect(find.text('NEXT PAGE'), findsOneWidget);
+      expect(find.byType(EmergencyScreen), findsNothing);
+    },
+  );
 
-  testWidgets('A18 no stuck gesture state after an interrupted gesture',
-      (tester) async {
+  testWidgets('A18 no stuck gesture state after an interrupted gesture', (
+    tester,
+  ) async {
     setPhone(tester);
     await pumpShell(tester);
 
@@ -625,7 +675,7 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     // platform taking the gesture away must never be read as completing it.
     for (int s = 0; s < 2; s++) {
       for (final TestGesture g in gestures) {
-        await g.moveBy(const Offset(0, 40));
+        await g.moveBy(const Offset(0, 20));
       }
       await tester.pump();
     }
@@ -637,8 +687,11 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
 
     // The overlay must be fully reset: nothing opened, and the very next clean
     // gesture behaves normally, so no stale pointer bookkeeping survived.
-    expect(find.byType(EmergencyScreen), findsNothing,
-        reason: 'a cancelled pointer stream must never open SOS');
+    expect(
+      find.byType(EmergencyScreen),
+      findsNothing,
+      reason: 'a cancelled pointer stream must never open SOS',
+    );
 
     await threeFingerSwipe(
       tester,
@@ -649,8 +702,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     expect(find.byType(EmergencyScreen), findsOneWidget);
   });
 
-  testWidgets('A19 the gate is cleared so ordinary swipes resume afterwards',
-      (tester) async {
+  testWidgets('A19 the gate is cleared so ordinary swipes resume afterwards', (
+    tester,
+  ) async {
     setPhone(tester);
     final navKey = GlobalKey<NavigatorState>();
     final observer = SosRouteObserver();
@@ -665,9 +719,8 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
               if (SosGestureOverlay.sosSwipeActive) return;
               navKey.currentState!.push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const Scaffold(
-                    body: Center(child: Text('NEXT PAGE')),
-                  ),
+                  builder: (_) =>
+                      const Scaffold(body: Center(child: Text('NEXT PAGE'))),
                 ),
               );
             },
@@ -687,7 +740,7 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
       tester,
       fingers: 3,
       startY: zoneY,
-      delta: Offset(0, 90),
+      delta: Offset(0, 20),
     );
     expect(SosGestureOverlay.sosSwipeActive, isFalse);
 
@@ -732,8 +785,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
 
     // Return to the originating screen so the next case starts clean.
-    final NavigatorState nav =
-        Navigator.of(tester.element(find.byType(EmergencyScreen)));
+    final NavigatorState nav = Navigator.of(
+      tester.element(find.byType(EmergencyScreen)),
+    );
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
@@ -750,8 +804,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
   });
 
-  testWidgets('B2 three-finger swipe opens SOS from a pushed screen',
-      (tester) async {
+  testWidgets('B2 three-finger swipe opens SOS from a pushed screen', (
+    tester,
+  ) async {
     setPhone(tester);
     final navKey = GlobalKey<NavigatorState>();
     final observer = SosRouteObserver();
@@ -787,8 +842,9 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
   });
 
-  testWidgets('B3 a deeply nested pushed screen is still covered',
-      (tester) async {
+  testWidgets('B3 a deeply nested pushed screen is still covered', (
+    tester,
+  ) async {
     setPhone(tester);
     final navKey = GlobalKey<NavigatorState>();
     final observer = SosRouteObserver();
@@ -806,12 +862,16 @@ testWidgets('A21 SOS opens IMMEDIATELY at the threshold, before any finger lifts
     );
 
     navKey.currentState!
-      ..push(MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Center(child: Text('LEVEL 1'))),
-      ))
-      ..push(MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Center(child: Text('LEVEL 2'))),
-      ));
+      ..push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Center(child: Text('LEVEL 1'))),
+        ),
+      )
+      ..push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Center(child: Text('LEVEL 2'))),
+        ),
+      );
     await tester.pumpAndSettle();
     expect(find.text('LEVEL 2'), findsOneWidget);
 

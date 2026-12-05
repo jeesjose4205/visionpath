@@ -1,10 +1,12 @@
-﻿import 'dart:typed_data';
+import 'dart:typed_data';
+import 'package:visionpath/utils/portrait_rgba.dart';
 
 import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visionpath/models/currency_recognition.dart';
 import 'package:visionpath/screens/currency_recognition_screen.dart';
 import 'package:visionpath/services/camera_service.dart';
@@ -60,10 +62,7 @@ class FakeCameraService extends CameraService {
 /// CurrencyRecognitionService with canned outcomes, so widget tests do not
 /// depend on bundled models (this build ships none).
 class FakeCurrencyService extends CurrencyRecognitionService {
-  FakeCurrencyService({
-    this.available = true,
-    this.result,
-  });
+  FakeCurrencyService({this.available = true, this.result});
 
   bool available;
   CurrencyInferenceResult? result;
@@ -80,8 +79,9 @@ class FakeCurrencyService extends CurrencyRecognitionService {
   bool get hasCoinModel => available;
 
   @override
-  String? get loadError =>
-      available ? null : 'No currency recognition model is bundled with this build.';
+  String? get loadError => available
+      ? null
+      : 'No currency recognition model is bundled with this build.';
 
   @override
   Future<void> ensureLoaded() async {}
@@ -89,6 +89,12 @@ class FakeCurrencyService extends CurrencyRecognitionService {
   @override
   Future<void> reload() async {}
 
+  @override
+  Future<CurrencyFrameResult> analyzeCameraFrame(CameraImage image,int rotation) async {
+    final frame=convertFrameToPortraitRgba(image,rotation)!;
+    final result=await analyze(frame.rgba,frame.width,frame.height,kinds:{CurrencyKind.banknote});
+    return describeCurrencyFrame(result,frame.rgba,frame.width,frame.height);
+  }
   @override
   Future<CurrencyInferenceResult> analyze(
     Uint8List rgba,
@@ -104,10 +110,19 @@ class FakeCurrencyService extends CurrencyRecognitionService {
 }
 
 /// A minimal upright YUV420 frame.
-CameraImage yuvFrame({int width = 4, int height = 4}) {
-  final Uint8List y = Uint8List(width * height);
+CameraImage yuvFrame({
+  int width = 4,
+  int height = 4,
+  int luma = 0,
+  int cb = 0,
+  int cr = 0,
+}) {
+  final Uint8List y = Uint8List(width * height)
+    ..fillRange(0, width * height, luma);
   final Uint8List u = Uint8List((width ~/ 2) * (height ~/ 2));
+  u.fillRange(0, u.length, cb);
   final Uint8List v = Uint8List((width ~/ 2) * (height ~/ 2));
+  v.fillRange(0, v.length, cr);
   return CameraImage.fromPlatformInterface(
     CameraImageData(
       format: const CameraImageFormat(ImageFormatGroup.yuv420, raw: 35),
@@ -135,9 +150,11 @@ void main() {
     FlutterError.onError = (FlutterErrorDetails details) {
       final String message = details.exceptionAsString();
       final bool overflow = message.contains('A RenderFlex overflowed');
-      final bool disposal =
-          message.contains("Looking up a deactivated widget's ancestor is unsafe");
-      final bool silentTts = message.contains('VOICE_') ||
+      final bool disposal = message.contains(
+        "Looking up a deactivated widget's ancestor is unsafe",
+      );
+      final bool silentTts =
+          message.contains('VOICE_') ||
           message.contains('MissingPluginException');
       if (!overflow && !disposal && !silentTts) {
         originalOnError?.call(details);
@@ -170,8 +187,8 @@ void main() {
         child: MaterialApp(
           home: CurrencyRecognitionScreen(
             service: service,
-            requestCameraPermission: permission ??
-                () async => CameraPermissionOutcome.granted,
+            requestCameraPermission:
+                permission ?? () async => CameraPermissionOutcome.granted,
             analysisInterval: Duration.zero,
           ),
         ),
@@ -182,8 +199,67 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
-  testWidgets('shows the model-unavailable error with a retry button',
-      (WidgetTester tester) async {
+  testWidgets(
+    '30 currency events on one stream recover after six inference failures',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'setting.globalVoiceMuted': true,
+      });
+      await SettingsService.instance.load();
+      final camera = FakeCameraService(), service = FakeCurrencyService();
+      await pumpScreen(tester, camera: camera, service: service);
+      await tester.tap(find.text('START SCANNING'));
+      await tester.pump();
+      final frame = yuvFrame();
+      Future<void> feed(CurrencyInferenceResult result, int times) async {
+        service.result = result;
+        for (var i = 0; i < times; i++) {
+          camera.callback!(frame);
+          await tester.pump();
+        }
+      }
+
+      var total = 0;
+      for (var n = 0; n < 30; n++) {
+        if (n == 3)
+          await feed(
+            const CurrencyInferenceResult.inferenceError(
+              'simulated transient failure',
+            ),
+            6,
+          );
+        await feed(const CurrencyInferenceResult.uncertain(), 2);
+        final value = [50, 50, 100, 100, 500, 500][n % 6];
+        await feed(
+          CurrencyInferenceResult.recognized(
+            CurrencyRecognition(
+              kind: CurrencyKind.banknote,
+              denomination: value,
+              confidence: .96,
+              reliable: true,
+            ),
+          ),
+          3,
+        );
+        final x = 50.0 + 20 * (n % 4), y = 170.0 + 25 * (n % 3);
+        await tester.dragFrom(Offset(x, y), const Offset(100, 8));
+        await tester.dragFrom(Offset(x + 45, y - 38), const Offset(-5, 90));
+        await tester.pump();
+        total += value;
+        expect(find.text('Total: ₹$total'), findsOneWidget, reason: 'event $n');
+      }
+      expect(camera.startCalls, 1);
+      expect(camera.stopCalls, 0);
+      await tester.tap(find.text('STOP SCANNING'));
+      await tester.pump();
+      SharedPreferences.setMockInitialValues({});
+      await SettingsService.instance.load();
+    },
+  );
+
+  testWidgets('shows the model-unavailable error with a retry button', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     final FakeCameraService camera = FakeCameraService();
     final FakeCurrencyService service = FakeCurrencyService(available: false);
@@ -196,7 +272,9 @@ void main() {
     expect(camera.startCalls, 0);
   });
 
-  testWidgets('START SCANNING starts the camera stream', (WidgetTester tester) async {
+  testWidgets('START SCANNING starts the camera stream', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     final FakeCameraService camera = FakeCameraService();
     final FakeCurrencyService service = FakeCurrencyService();
@@ -215,7 +293,9 @@ void main() {
     expect(find.byType(PressAndHoldVoiceRegion), findsOneWidget);
   });
 
-  testWidgets('two agreeing frames lock the result card', (WidgetTester tester) async {
+  testWidgets('two agreeing frames lock the result card', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     final FakeCameraService camera = FakeCameraService();
     final FakeCurrencyService service = FakeCurrencyService(
@@ -245,38 +325,114 @@ void main() {
     expect(find.textContaining('Identified'), findsWidgets);
     expect(service.analyzeCalls, 2);
 
-    // The mode defaults to Both, so both kinds are allowed through.
+    // Only the supported banknote model runs.
     expect(service.lastKinds, contains(CurrencyKind.banknote));
-    expect(service.lastKinds, contains(CurrencyKind.coin));
+    expect(service.lastKinds, isNot(contains(CurrencyKind.coin)));
   });
 
-  testWidgets('uncertain frames continue scanning and a later note is confirmed', (tester) async {
-    setPhoneSurface(tester);
-    final camera = FakeCameraService();
-    final service = FakeCurrencyService();
-    await pumpScreen(tester, camera: camera, service: service);
-    await tester.tap(find.text('START SCANNING').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final frame = camera.callback!;
-    frame(yuvFrame());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    service.result = const CurrencyInferenceResult.recognized(hundredNote);
-    frame(yuvFrame());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    frame(yuvFrame());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(service.analyzeCalls, 3);
-    expect(find.text(hundredNote.displayLabel), findsOneWidget);
-  });
+  testWidgets(
+    'uncertain frames continue scanning and a later note is confirmed',
+    (tester) async {
+      setPhoneSurface(tester);
+      final camera = FakeCameraService();
+      final service = FakeCurrencyService();
+      await pumpScreen(tester, camera: camera, service: service);
+      await tester.tap(find.text('START SCANNING').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final frame = camera.callback!;
+      frame(yuvFrame());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      service.result = const CurrencyInferenceResult.recognized(hundredNote);
+      frame(yuvFrame());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      frame(yuvFrame());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(service.analyzeCalls, 3);
+      expect(find.text(hundredNote.displayLabel), findsOneWidget);
+    },
+  );
 
-  testWidgets('three absent detections permit the same denomination again', (tester) async {
+  testWidgets(
+    'a plus counts the displayed note once and a new session starts at zero',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'setting.globalVoiceMuted': true,
+      });
+      await SettingsService.instance.load();
+      final camera = FakeCameraService();
+      final service = FakeCurrencyService(
+        result: const CurrencyInferenceResult.recognized(hundredNote),
+      );
+      await pumpScreen(tester, camera: camera, service: service);
+      await tester.tap(find.text('START SCANNING'));
+      await tester.pump();
+      for (var i = 0; i < 2; i++) {
+        camera.callback!(yuvFrame());
+        await tester.pump();
+      }
+      for (var i = 0; i < 2; i++) {
+        await tester.dragFrom(const Offset(50, 180), const Offset(120, 0));
+        await tester.dragFrom(const Offset(110, 120), const Offset(0, 120));
+        await tester.pump();
+        expect(find.text('Total: ₹100'), findsOneWidget);
+      }
+      await tester.tap(find.text('STOP SCANNING'));
+      await tester.pump();
+      await tester.tap(find.text('START SCANNING'));
+      await tester.pump();
+      expect(find.text('Total: ₹0'), findsOneWidget);
+      SharedPreferences.setMockInitialValues({});
+      await SettingsService.instance.load();
+    },
+  );
+
+  testWidgets(
+    'different denominations are confirmed on one stream without a blank frame',
+    (tester) async {
+      final camera = FakeCameraService();
+      final service = FakeCurrencyService(
+        result: const CurrencyInferenceResult.recognized(
+          hundredNote,
+          labelsAssumed: false,
+        ),
+      );
+      await pumpScreen(tester, camera: camera, service: service);
+      await tester.tap(find.text('START SCANNING').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final callback = camera.callback!;
+      for (final amount in [100, 200]) {
+        service.result = CurrencyInferenceResult.recognized(
+          CurrencyRecognition(
+            kind: CurrencyKind.banknote,
+            denomination: amount,
+            confidence: .95,
+            reliable: true,
+          ),
+          labelsAssumed: false,
+        );
+        for (var i = 0; i < 2; i++) {
+          callback(yuvFrame());
+          await tester.pump();
+        }
+        expect(find.text('₹$amount Banknote'), findsOneWidget);
+        expect(camera.callback, same(callback));
+      }
+    },
+  );
+
+  testWidgets('three absent detections permit the same denomination again', (
+    tester,
+  ) async {
     setPhoneSurface(tester);
     final camera = FakeCameraService();
-    final service = FakeCurrencyService(result: const CurrencyInferenceResult.recognized(hundredNote));
+    final service = FakeCurrencyService(
+      result: const CurrencyInferenceResult.recognized(hundredNote),
+    );
     await pumpScreen(tester, camera: camera, service: service);
     await tester.tap(find.text('START SCANNING').first);
     await tester.pump();
@@ -287,6 +443,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
     }
+
     await send();
     await send();
     expect(find.textContaining('Identified'), findsWidgets);
@@ -302,29 +459,35 @@ void main() {
     expect(service.analyzeCalls, 7);
   });
 
-  testWidgets('a denied camera permission blocks the scan with an explanation',
-      (WidgetTester tester) async {
-    setPhoneSurface(tester);
-    final FakeCameraService camera = FakeCameraService();
-    final FakeCurrencyService service = FakeCurrencyService();
-    await pumpScreen(
-      tester,
-      camera: camera,
-      service: service,
-      permission: () async => CameraPermissionOutcome.denied,
-    );
+  testWidgets(
+    'a denied camera permission blocks the scan with an explanation',
+    (WidgetTester tester) async {
+      setPhoneSurface(tester);
+      final FakeCameraService camera = FakeCameraService();
+      final FakeCurrencyService service = FakeCurrencyService();
+      await pumpScreen(
+        tester,
+        camera: camera,
+        service: service,
+        permission: () async => CameraPermissionOutcome.denied,
+      );
 
-    await tester.tap(find.text('START SCANNING').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('START SCANNING').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-    expect(camera.startCalls, 0);
-    expect(find.textContaining('Camera permission is required'), findsOneWidget);
-    expect(find.text('ALLOW CAMERA & RETRY'), findsOneWidget);
-  });
+      expect(camera.startCalls, 0);
+      expect(
+        find.textContaining('Camera permission is required'),
+        findsOneWidget,
+      );
+      expect(find.text('ALLOW CAMERA & RETRY'), findsOneWidget);
+    },
+  );
 
-  testWidgets('disposing the screen clears the frame callback',
-      (WidgetTester tester) async {
+  testWidgets('disposing the screen clears the frame callback', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     final FakeCameraService camera = FakeCameraService();
     final FakeCurrencyService service = FakeCurrencyService();

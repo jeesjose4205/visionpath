@@ -1,3 +1,6 @@
+import 'clothing_assistant_screen.dart';
+import '../services/clothing_colour_service.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -233,8 +236,7 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
     }
     _unknownEnabled = s.unknownPersonAnnouncements;
     _annMgr.unknownAnnouncements = _unknownEnabled;
-    _annMgr.announceCooldown =
-        Duration(seconds: s.familiarFaceCooldownSeconds);
+    _annMgr.announceCooldown = Duration(seconds: s.familiarFaceCooldownSeconds);
   }
 
   /// Recognition threshold mapped from the user-facing sensitivity.
@@ -311,9 +313,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   // ------------------------------------------------------------
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
     _voice.speak(message);
   }
 
@@ -341,7 +342,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
       if (!ok || !mounted || !_recognizing) {
         if (mounted) {
           _revertFromCameraFailure(
-              'Camera could not be started: ${cameraService.errorMessage}');
+            'Camera could not be started: ${cameraService.errorMessage}',
+          );
         }
         return;
       }
@@ -358,7 +360,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
     }
     if (!started) {
       _revertFromCameraFailure(
-          'Image stream failed: ${cameraService.errorMessage}');
+        'Image stream failed: ${cameraService.errorMessage}',
+      );
       return;
     }
 
@@ -441,51 +444,53 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
       // Primary: ArcFace embedding (learned, far more discriminative).
       FaceRecognitionResult match;
       if (FaceEmbeddingService.instance.isReady) {
-          final mlEmb = await FaceEmbeddingService.instance.embeddingFor(
-            converted.rgba,
-            converted.width,
-            converted.height,
-            face,
-          );
-          if (mlEmb == null) continue;
-          final ml = FaceEmbeddingService.instance.identify(
-            mlEmb,
-            people,
-            threshold: _mlThreshold,
-          );
-          match = ml == null
-              ? const FaceRecognitionResult.unknown()
-              : FaceRecognitionResult.known(
-                  personId: ml.person.id,
-                  personName: ml.person.name,
-                  similarity: ml.similarity,
-                );
-        } else {
-          match = _recognition.identifyFace(face, people);
-        }
-
-        final occ = FaceOccurrence(
-          identityKey: match.personId ?? 'UNKNOWN',
-          name: match.personName,
-          position: face.position,
-          similarity: match.similarity,
-          isUnknown: !match.isKnown,
-          cx: face.centerX,
-          cy: face.centerY,
+        final mlEmb = await FaceEmbeddingService.instance.embeddingFor(
+          converted.rgba,
+          converted.width,
+          converted.height,
+          face,
         );
-        occurrences.add(occ);
+        if (mlEmb == null) continue;
+        final ml = FaceEmbeddingService.instance.identify(
+          mlEmb,
+          people,
+          threshold: _mlThreshold,
+        );
+        match = ml == null
+            ? const FaceRecognitionResult.unknown()
+            : FaceRecognitionResult.known(
+                personId: ml.person.id,
+                personName: ml.person.name,
+                similarity: ml.similarity,
+              );
+      } else {
+        match = _recognition.identifyFace(face, people);
+      }
+
+      final occ = FaceOccurrence(
+        identityKey: match.personId ?? 'UNKNOWN',
+        name: match.personName,
+        position: face.position,
+        similarity: match.similarity,
+        isUnknown: !match.isKnown,
+        cx: face.centerX,
+        cy: face.centerY,
+      );
+      occurrences.add(occ);
 
       overlayEntries.add(
         FaceOverlayEntry(
           box: face.boundingBox,
           label: match.isKnown ? match.personName! : 'Unknown',
           color: match.isKnown ? _green : _unknownColor,
-          subtitle:
-              match.isKnown ? '${(match.similarity * 100).toInt()}%' : null,
+          subtitle: match.isKnown
+              ? '${(match.similarity * 100).toInt()}%'
+              : null,
         ),
       );
       if (match.isKnown) {
-        status = '${match.personName ?? 'Person'}\u00a0\u00b7\u00a0'
+        status =
+            '${match.personName ?? 'Person'}\u00a0\u00b7\u00a0'
             '${(match.similarity * 100).toInt()}%';
         name = match.personName ?? '';
       } else {
@@ -527,7 +532,7 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
             count == 0
                 ? 'Registration saved.'
                 : 'Registration saved. '
-                    '$count ${count == 1 ? 'person is' : 'people are'} registered.',
+                      '$count ${count == 1 ? 'person is' : 'people are'} registered.',
           ),
         ),
       );
@@ -536,9 +541,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
 
   Future<void> _openRegisteredFaces() {
     _voice.stop();
-    return Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const RegisteredFacesScreen()),
-    );
+    return Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const RegisteredFacesScreen()));
   }
 
   @override
@@ -565,69 +569,69 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
         },
 
         child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFD),
-        body: _buildVoiceActivationArea(
-          SafeArea(
-            child: Column(
-            children: [
-              _buildHeader(compact),
+          backgroundColor: const Color(0xFFF8FAFD),
+          body: _buildVoiceActivationArea(
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(compact),
 
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 14 : 18,
-                    8,
-                    compact ? 14 : 18,
-                    compact ? 10 : 16,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        flex: 6,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              // Live camera, revealed when the title card is
-                              // dismissed (same rectangle as Navigate).
-                              ExcludeSemantics(
-                                excluding: _showTitleCard,
-                                child: _buildCameraStage(),
-                              ),
-
-                              if (_showTitleCard)
-                                _FfTitleCard(animation: _introController),
-                            ],
-                          ),
-                        ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 14 : 18,
+                        8,
+                        compact ? 14 : 18,
+                        compact ? 10 : 16,
                       ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(22),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  // Live camera, revealed when the title card is
+                                  // dismissed (same rectangle as Navigate).
+                                  ExcludeSemantics(
+                                    excluding: _showTitleCard,
+                                    child: _buildCameraStage(),
+                                  ),
 
-                      SizedBox(height: compact ? 8 : 12),
+                                  if (_showTitleCard)
+                                    _FfTitleCard(animation: _introController),
+                                ],
+                              ),
+                            ),
+                          ),
 
-                      _buildAddPersonCard(compact),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          _buildAddPersonCard(compact),
 
-                      _buildRegisteredFacesCard(compact),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          _buildRegisteredFacesCard(compact),
 
-                      _buildNextActionCard(compact, unavailable),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          _buildNextActionCard(compact, unavailable),
 
-                      _buildBottomControls(compact),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _speechWebViewHost(),
-                    ],
+                          _buildBottomControls(compact),
+
+                          _speechWebViewHost(),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-          ),
-        ),
         ),
       ),
     );
@@ -649,9 +653,7 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
         children: <Widget>[
           familiarFaces,
           // Above everything, transparent, purely decorative.
-          Positioned.fill(
-            child: VoiceSearchOverlay(controller: _voiceCommand),
-          ),
+          Positioned.fill(child: VoiceSearchOverlay(controller: _voiceCommand)),
         ],
       ),
     );
@@ -661,17 +663,22 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   /// main screen, before any recognition run exists; this screen owns no other
   /// voice commands, so anything else is left alone.
   void _onVoiceCommand(String transcript) {
+    if (isClothingCommand(transcript)) {
+      unawaited(_openCurrencyRecognition(clothing: true));
+      return;
+    }
     if (CurrencyCommandParser.matches(transcript)) {
-      unawaited(_openCurrencyRecognition());
+      unawaited(
+        _openCurrencyRecognition(),
+      );
     }
   }
 
   /// Speak the reason the hold produced nothing usable.
   void _onVoiceCommandFailure(VoiceCommandFailure failure) {
-    final String message =
-        VoiceCommandController.isPermissionProblem(failure)
-            ? VoiceCommandController.permissionDeniedMessage
-            : VoiceCommandController.nothingHeardMessage;
+    final String message = VoiceCommandController.isPermissionProblem(failure)
+        ? VoiceCommandController.permissionDeniedMessage
+        : VoiceCommandController.nothingHeardMessage;
     _voice.enqueueSpeech(message);
   }
 
@@ -683,7 +690,9 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   /// would fight over one stream. The assistant's own listening session is
   /// closed before the handover so the currency screen starts with a free
   /// microphone.
-  Future<void> _openCurrencyRecognition() async {
+  Future<void> _openCurrencyRecognition({
+    bool clothing = false,
+  }) async {
     if (_currencyOpening) return;
     _currencyOpening = true;
     try {
@@ -693,7 +702,9 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const CurrencyRecognitionScreen(),
+          builder: (_) => clothing
+              ? const ClothingAssistantScreen()
+              : const CurrencyRecognitionScreen(),
         ),
       );
     } finally {
@@ -715,16 +726,13 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
     return SizedBox(
       width: 1,
       height: 1,
-      child: IgnorePointer(
-        child: ClipRect(child: engine.build()),
-      ),
+      child: IgnorePointer(child: ClipRect(child: engine.build())),
     );
   }
 
   // ------------------------------------------------------------
   // HEADER
   // ------------------------------------------------------------
-
 
   Widget _buildHeader(bool compact) {
     return Padding(
@@ -762,7 +770,6 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
               ),
             ),
           ),
-
 
           // Ringer switch: sound -> vibrate -> muted.
           SoundModeButton(),
@@ -808,17 +815,11 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
 
                     // Scan frame corners.
                     Positioned.fill(
-                      child: CustomPaint(
-                        painter: const _FfFramePainter(),
-                      ),
+                      child: CustomPaint(painter: const _FfFramePainter()),
                     ),
 
                     // Camera/AI status pill (top-left).
-                    Positioned(
-                      top: 14,
-                      left: 14,
-                      child: _buildAIPill(),
-                    ),
+                    Positioned(top: 14, left: 14, child: _buildAIPill()),
 
                     // Recognition status (bottom-left).
                     Positioned(
@@ -1012,7 +1013,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
         final count = faceService.people.length;
         return Semantics(
           button: true,
-          label: 'Registered Faces. $count '
+          label:
+              'Registered Faces. $count '
               '${count == 1 ? 'person is' : 'people are'} registered.',
           child: Opacity(
             opacity: _recognizing ? 0.45 : 1,
@@ -1067,8 +1069,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
                               count == 0
                                   ? 'No one registered yet'
                                   : '$count '
-                                      '${count == 1 ? 'person is' : 'people are'} '
-                                      'recognizable',
+                                        '${count == 1 ? 'person is' : 'people are'} '
+                                        'recognizable',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1209,8 +1211,9 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
       child: ElevatedButton.icon(
         onPressed: _recognizing ? _stopRecognition : _startRecognition,
         style: ElevatedButton.styleFrom(
-          backgroundColor:
-              _recognizing ? const Color(0xFFD92D20) : const Color(0xFF175CD3),
+          backgroundColor: _recognizing
+              ? const Color(0xFFD92D20)
+              : const Color(0xFF175CD3),
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -1233,7 +1236,6 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
     );
   }
 }
-
 
 // ============================================================
 // FAMILIAR FACES TITLE CARD
@@ -1259,7 +1261,8 @@ class _FfTitleCard extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: 'VisionPath AI. Familiar Faces. Recognize familiar faces around '
+      label:
+          'VisionPath AI. Familiar Faces. Recognize familiar faces around '
           'you with intelligent camera assistance.',
       child: ExcludeSemantics(
         child: FadeTransition(
@@ -1287,11 +1290,7 @@ class _FfTitleCardContent extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0B1424),
-            Color(0xFF14203F),
-            Color(0xFF1B2A5E),
-          ],
+          colors: [Color(0xFF0B1424), Color(0xFF14203F), Color(0xFF1B2A5E)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -1333,12 +1332,16 @@ class _FfTitleCardContent extends StatelessWidget {
                 final bool narrow = cons.maxWidth < 300;
                 final double padH = narrow ? 20 : 28;
                 final double padV = short ? 14 : 20;
-                final double innerWidth =
-                    (cons.maxWidth - padH * 2).clamp(160.0, 420.0);
+                final double innerWidth = (cons.maxWidth - padH * 2).clamp(
+                  160.0,
+                  420.0,
+                );
 
                 return Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: padH,
+                    vertical: padV,
+                  ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: ConstrainedBox(
@@ -1360,10 +1363,7 @@ class _FfTitleCardContent extends StatelessWidget {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(2),
                               gradient: const LinearGradient(
-                                colors: [
-                                  Color(0xFF2E7CF6),
-                                  Color(0xFF7C5BFF),
-                                ],
+                                colors: [Color(0xFF2E7CF6), Color(0xFF7C5BFF)],
                               ),
                             ),
                           ),
@@ -1514,11 +1514,7 @@ class _FfReadyPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.face_rounded,
-            color: Color(0xFF9FC6FF),
-            size: 22,
-          ),
+          const Icon(Icons.face_rounded, color: Color(0xFF9FC6FF), size: 22),
           const SizedBox(width: 10),
           Flexible(
             child: Column(
@@ -1594,10 +1590,7 @@ class _FfGlowBlob extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.55),
-            color.withValues(alpha: 0.0),
-          ],
+          colors: [color.withValues(alpha: 0.55), color.withValues(alpha: 0.0)],
         ),
       ),
     );
@@ -1633,8 +1626,16 @@ class _FfFramePainter extends CustomPainter {
     canvas.drawLine(Offset(right, top), Offset(right, top + corner), paint);
     canvas.drawLine(Offset(left, bottom), Offset(left + corner, bottom), paint);
     canvas.drawLine(Offset(left, bottom), Offset(left, bottom - corner), paint);
-    canvas.drawLine(Offset(right, bottom), Offset(right - corner, bottom), paint);
-    canvas.drawLine(Offset(right, bottom), Offset(right, bottom - corner), paint);
+    canvas.drawLine(
+      Offset(right, bottom),
+      Offset(right - corner, bottom),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(right, bottom),
+      Offset(right, bottom - corner),
+      paint,
+    );
   }
 
   @override

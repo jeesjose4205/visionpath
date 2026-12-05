@@ -1,15 +1,18 @@
+import 'clothing_assistant_screen.dart';
+import '../services/clothing_colour_service.dart';
+
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show compute;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../models/currency_recognition.dart';
 import '../services/camera_service.dart';
+import '../services/banknote_gesture.dart';
+import '../services/item_appearance.dart';
 import '../services/currency_command_parser.dart';
 import '../services/currency_recognition_service.dart';
 import '../services/currency_stability_verifier.dart';
@@ -19,17 +22,11 @@ import '../services/vibration_service.dart';
 import '../services/voice_command_controller.dart';
 import '../services/voice_service.dart';
 import '../services/web_speech_engine.dart';
-import '../utils/portrait_rgba.dart';
 import '../widgets/camera_preview_fit.dart';
 import '../widgets/press_and_hold_voice_region.dart';
-import '../widgets/settings_button.dart';
-import '../widgets/settings_scope.dart';
-import '../widgets/sound_mode_button.dart';
-import '../widgets/voice_search_overlay.dart';
 
-({Uint8List rgba, int width, int height})? _convertCurrencyFrame(
-  (CameraImage, int) input,
-) => convertFrameToPortraitRgba(input.$1, input.$2);
+import '../widgets/scanning_header.dart';
+import '../widgets/voice_search_overlay.dart';
 
 /// Runtime camera permission as this screen sees it.
 ///
@@ -73,8 +70,7 @@ class CurrencyRecognitionScreen extends StatefulWidget {
     super.key,
     @visibleForTesting this.service,
     @visibleForTesting this.requestCameraPermission,
-    @visibleForTesting
-    this.analysisInterval = const Duration(milliseconds: 600),
+    @visibleForTesting this.analysisInterval = const Duration(milliseconds: 0),
   });
 
   /// Overrides the shared recognition service, so tests can drive the screen
@@ -95,7 +91,7 @@ class CurrencyRecognitionScreen extends StatefulWidget {
 }
 
 class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   late final CurrencyRecognitionService _service =
       widget.service ?? CurrencyRecognitionService();
   final VoiceService _voice = VoiceService();
@@ -118,13 +114,23 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   CurrencyRecognition? _result;
 
   /// What the scan session is looking for; applies from the next scan start.
-  CurrencyScanMode _mode = CurrencyScanMode.both;
+  final CurrencyScanMode _mode = CurrencyScanMode.banknote;
+
+  final _gesture = BanknoteGesture(
+    onFirstStroke: VibrationService.instance.selectionClick,
+  );
+  final _replacement = ItemReplacement();
+  Timer? _nextPrompt;
+  bool _hinted = false;
+  final _clock = Stopwatch()..start();
+  int _total = 0;
+  int _eventNumber = 0;
 
   bool _scanInProgress = false;
   bool _busyFrame = false;
+  CameraImage? _waitingFrame;
   int _sessionGeneration = 0;
   int _emptyFrames = 0;
-  bool _paused = false;
 
   /// True while the app is backgrounded: the stream is stopped but the session
   /// (phase, result) survives so a quick app-switch does not lose the read.
@@ -138,9 +144,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   bool _voiceEnabled = true;
 
-  bool _showIntroCard = true;
-  late final AnimationController _introController;
-
   // ------------------------------------------------------------
   // LIFECYCLE
   // ------------------------------------------------------------
@@ -149,21 +152,21 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
     _applySettings();
     SettingsService.instance.addListener(_applySettings);
     _voice.setEnabled(_voiceEnabled);
     _voiceCommand
       ..onCommand = _onVoiceCommand
       ..onFailure = _onVoiceCommandFailure;
-    _introController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 460),
-    )..forward();
+
     // Idempotent: Navigate may already have started the shared engine.
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      unawaited(SpeechCaptureService.instance.webEngine.start().then((_) {
-        if (mounted) setState(() {});
-      }));
+      unawaited(
+        SpeechCaptureService.instance.webEngine.start().then((_) {
+          if (mounted) setState(() {});
+        }),
+      );
     }
     unawaited(_loadModels());
   }
@@ -189,6 +192,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     if (_backgrounded) return;
     _backgrounded = true;
     _sessionGeneration++;
+    _waitingFrame = null;
+    _gesture.reset();
+    _replacement.reset();
+    _nextPrompt?.cancel();
     _voice.stop();
     final CameraService? cs = _cameraService;
     if (cs == null) return;
@@ -204,7 +211,12 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     final CameraService? cs = _cameraService;
     if (cs == null) return;
     cs.setOnFrameAvailable(_onFrame);
-    unawaited(cs.startImageStream());
+    final generation = _sessionGeneration;
+    unawaited(
+      cs.startImageStream().then((ok) {
+        if (ok && generation == _sessionGeneration) cs.monitorScannerFrames();
+      }),
+    );
   }
 
   void _applySettings() {
@@ -235,7 +247,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
       _statusDetail = _cameraService?.isInitialized == true
           ? 'Camera ready. Press START SCANNING.'
           : 'Press START SCANNING to prepare the camera.';
-      _showIntroCard = false;
     });
     _speakGreeting();
   }
@@ -289,11 +300,15 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   Future<void> _preparePreview() async {
     try {
-      if (!await Permission.camera.isGranted || !mounted || _backgrounded) return;
+      if (!await Permission.camera.isGranted || !mounted || _backgrounded)
+        return;
       final camera = _cameraService;
       if (camera == null) return;
       final ready = await camera.initializeController();
-      if (mounted && !_backgrounded && ready && _phase == _CurrencyPhase.ready) {
+      if (mounted &&
+          !_backgrounded &&
+          ready &&
+          _phase == _CurrencyPhase.ready) {
         setState(() => _statusDetail = 'Camera ready. Press START SCANNING.');
       }
     } catch (_) {
@@ -304,6 +319,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   @override
   void dispose() {
     _sessionGeneration++;
+    _waitingFrame = null;
+    _gesture.reset();
+    _replacement.reset();
+    _nextPrompt?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SettingsService.instance.removeListener(_applySettings);
     _voiceCommand
@@ -313,7 +332,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     _voice.stop();
     _cameraService?.setOnFrameAvailable((_) {});
     unawaited(_cameraService?.stopImageStream() ?? Future<void>.value());
-    _introController.dispose();
     super.dispose();
   }
 
@@ -349,7 +367,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     if (_scanInProgress) return;
     _scanInProgress = true;
     final int session = ++_sessionGeneration;
-    _dismissIntroCard();
     _voice.stop();
 
     try {
@@ -384,6 +401,7 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
       if (!mounted || session != _sessionGeneration || _backgrounded) return;
       cs.setOnFrameAvailable(_onFrame);
       final bool streamed = await cs.startImageStream();
+      if (streamed && session == _sessionGeneration) cs.monitorScannerFrames();
       if (!mounted || session != _sessionGeneration || _backgrounded) return;
       if (!streamed) {
         _fail(cs.errorMessage ?? 'Camera stream failed.');
@@ -393,7 +411,12 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         _cameraFailed = false;
         _permissionDenied = false;
         _phase = _CurrencyPhase.scanning;
-        _paused = false;
+        _total = 0;
+        _waitingFrame = null;
+        _gesture.reset();
+        _replacement.reset();
+        _nextPrompt?.cancel();
+
         _result = null;
         _verifier.reset();
         _gate.reset();
@@ -401,7 +424,9 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         _emptyFrames = 0;
         _statusDetail = _mode.guidance;
       });
-      _voice.enqueueSpeech('Show the currency note to the camera.');
+      _voice.enqueueSpeech(
+        'Show one banknote. Draw a plus after the amount to count it.',
+      );
     } finally {
       _scanInProgress = false;
     }
@@ -409,6 +434,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   Future<void> _stopScan() async {
     _sessionGeneration++;
+    _waitingFrame = null;
+    _gesture.reset();
+    _replacement.reset();
+    _nextPrompt?.cancel();
     _voice.stop();
     final CameraService? cs = _cameraService;
     cs?.setOnFrameAvailable((_) {});
@@ -416,12 +445,10 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     if (!mounted) return;
     setState(() {
       _phase = _CurrencyPhase.ready;
-      _paused = false;
       _result = null;
       _verifier.reset();
       _statusDetail = 'Camera ready. Press START SCANNING.';
     });
-    _presentIntroCard();
   }
 
   void _fail(String message) {
@@ -439,35 +466,39 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   // ------------------------------------------------------------
 
   void _onFrame(CameraImage image) {
-    if (!_sessionActive) return;
-    if (_paused || _busyFrame || _backgrounded) return;
+    if (!_sessionActive || ModalRoute.of(context)?.isCurrent != true) return;
+    if (_backgrounded) return;
+    if (_busyFrame) {
+      _waitingFrame = image;
+      return;
+    }
     final DateTime now = DateTime.now();
     if (now.difference(_lastAnalysisAt) < widget.analysisInterval) return;
     _lastAnalysisAt = now;
     _busyFrame = true;
     final int generation = _sessionGeneration;
-    unawaited(_analyzeFrame(image, generation).whenComplete(() => _busyFrame = false));
+    unawaited(
+      _analyzeFrame(image, generation).whenComplete(() {
+        _busyFrame = false;
+        final latest = _waitingFrame;
+        _waitingFrame = null;
+        if (mounted && latest != null && generation == _sessionGeneration)
+          _onFrame(latest);
+      }),
+    );
   }
 
   Future<void> _analyzeFrame(CameraImage image, int generation) async {
     final CameraService? cs = _cameraService;
     if (cs == null) return;
     try {
-      final input = (image, cs.imageRotationQuarterTurns);
-      final ({Uint8List rgba, int width, int height})? frame =
-          Platform.environment.containsKey('FLUTTER_TEST')
-              ? _convertCurrencyFrame(input)
-              : await compute(_convertCurrencyFrame, input);
-      if (!mounted || generation != _sessionGeneration || !_sessionActive || _backgrounded) return;
-      if (frame == null) return;
-
-      final CurrencyInferenceResult outcome = await _service.analyze(
-        frame.rgba,
-        frame.width,
-        frame.height,
-        kinds: _mode.kinds,
-      );
-      if (!mounted || generation != _sessionGeneration || !_sessionActive || _backgrounded || _paused) return;
+      final (outcome,sample)=await _service.analyzeCameraFrame(image,cs.imageRotationQuarterTurns);
+      if (!mounted ||
+          generation != _sessionGeneration ||
+          !_sessionActive ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          _backgrounded)
+        return;
 
       switch (outcome.status) {
         case CurrencyInferenceStatus.busy:
@@ -483,10 +514,9 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
             'CURRENCY_INFERENCE_ERROR_COUNT: $_inferenceErrors '
             'reason=${outcome.reason}',
           );
-          if (_inferenceErrors >= _maxInferenceErrors) {
-            _fail(
-              'Currency recognition failed repeatedly. '
-              '${outcome.reason ?? ''}',
+          if (_inferenceErrors == _maxInferenceErrors) {
+            setState(
+              () => _statusDetail = 'Camera active. Retrying recognition.',
             );
           }
           break;
@@ -496,14 +526,22 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         case CurrencyInferenceStatus.uncertain:
           _inferenceErrors = 0;
           if (_phase == _CurrencyPhase.identified) {
+            _verifier.interruptStreak();
+            if (outcome.reason == null) {
+              _replacement.absent();
+            } else {
+              _replacement.uncertain();
+            }
             // Only absent detections count as removal; an unclear prediction
             // alone must not immediately re-announce the same note.
             _emptyFrames = outcome.reason == null ? _emptyFrames + 1 : 0;
-            if (_emptyFrames >= 3) {
+            final removed = _emptyFrames >= 3;
+            if (removed) {
               _verifier.reset();
               _gate.reset();
               setState(() {
                 _phase = _CurrencyPhase.scanning;
+                _result = null;
                 _statusDetail = 'Ready for the next note.';
               });
             }
@@ -514,7 +552,18 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         case CurrencyInferenceStatus.recognized:
           _inferenceErrors = 0;
           _emptyFrames = 0;
-          if (_phase != _CurrencyPhase.identified) _handleRecognition(outcome.recognition!);
+          if(sample==null) return;
+          if (_result?.denomination == outcome.recognition!.denomination &&
+              _replacement.observe(sample)) {
+            // The tracker has already seen two agreeing replacement views.
+            _verifier.rearmForReplacement();
+          } else if (_replacement.ambiguous && !_hinted) {
+            _hinted = true;
+            setState(
+              () => _statusDetail = 'Lift the old note fully out of view.',
+            );
+          }
+          _handleRecognition(outcome.recognition!, sample);
           break;
       }
     } catch (e, st) {
@@ -526,17 +575,20 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   /// Feed one confident frame to the multi-frame verifier. A denomination is
   /// only announced once [CurrencyStabilityVerifier.requiredAgreements]
   /// consecutive frames agree on it.
-  void _handleRecognition(CurrencyRecognition rec) {
+  void _handleRecognition(CurrencyRecognition rec, ItemAppearance sample) {
     final CurrencyStability stability = _verifier.feed(rec);
     switch (stability.outcome) {
       case CurrencyStabilityOutcome.none:
         break;
       case CurrencyStabilityOutcome.waiting:
+        if (_phase == _CurrencyPhase.identified) return;
         setState(() {
           _phase = _CurrencyPhase.scanning;
           _statusDetail = 'Checking... hold steady.';
         });
       case CurrencyStabilityOutcome.stable:
+        _replacement.accept(sample);
+        _hinted = false;
         _lockResult(stability.accepted ?? rec);
         break;
       case CurrencyStabilityOutcome.alreadyStable:
@@ -548,7 +600,14 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
 
   void _markUncertain({String? reason}) {
     if (!mounted || _phase == _CurrencyPhase.identified) return;
-    _verifier.feed(const CurrencyRecognition(kind: CurrencyKind.banknote, denomination: 0, confidence: 0, reliable: false));
+    _verifier.feed(
+      const CurrencyRecognition(
+        kind: CurrencyKind.banknote,
+        denomination: 0,
+        confidence: 0,
+        reliable: false,
+      ),
+    );
     if (_phase == _CurrencyPhase.uncertain) {
       _announceUncertain();
       return;
@@ -572,7 +631,56 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     if (SettingsService.instance.vibrateMode) {
       VibrationService.instance.vibrateNavigation();
     }
-    _announceResult(rec);
+    final generation = _sessionGeneration;
+    final id = ++_eventNumber;
+    _nextPrompt?.cancel();
+    _gesture.current = null;
+    _voice.removePendingSpeech('currency-next');
+    _voice.removePendingSpeech('currency-note-${id - 1}');
+
+    void openWindow() {
+      if (!mounted ||
+          id != _eventNumber ||
+          generation != _sessionGeneration ||
+          !_sessionActive)
+        return;
+      _gesture.current = CountOpportunity(
+        rec.denomination,
+        _clock.elapsed + const Duration(seconds: 2),
+      );
+      void guide() {
+        if (!mounted ||
+            id != _eventNumber ||
+            generation != _sessionGeneration ||
+            _gesture.current?.counted != false ||
+            ModalRoute.of(context)?.isCurrent != true)
+          return;
+        if (_gesture.inProgress &&
+            _clock.elapsed < _gesture.completionDeadline) {
+          _nextPrompt = Timer(
+            _gesture.completionDeadline - _clock.elapsed,
+            guide,
+          );
+          return;
+        }
+        _voice.enqueueSpeech(
+          'Place the next note.',
+          semanticKey: 'currency-next',
+        );
+      }
+
+      _nextPrompt = Timer(const Duration(seconds: 2), guide);
+    }
+
+    if (!_voiceEnabled ||
+        _voiceCommand.isActive ||
+        !_voice.enqueueSpeech(
+          '${rec.denomination} rupees.',
+          semanticKey: 'currency-note-$id',
+          onSpoken: openWindow,
+        )) {
+      openWindow();
+    }
   }
 
   // ------------------------------------------------------------
@@ -583,6 +691,15 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   /// asks to stop can never open a scan, and only an explicit start (or
   /// "start scanning") can.
   void _onVoiceCommand(String transcript) {
+    if (isClothingCommand(transcript)) {
+      unawaited(_openClothing(transcript));
+      return;
+    }
+    final command = transcript.toLowerCase().trim();
+    if (command == 'read total' || command == 'total') {
+      _voice.enqueueSpeech('Total $_total rupees.');
+      return;
+    }
     final CurrencyCommandAction action = CurrencyCommandParser.action(
       transcript,
       allowBareStop: true,
@@ -600,6 +717,15 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     }
   }
 
+  Future<void> _openClothing(String transcript) async {
+    await _voiceCommand.cancel();
+    if (_sessionActive) await _stopScan();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ClothingAssistantScreen()),
+    );
+  }
+
   void _onVoiceCommandFailure(VoiceCommandFailure failure) {
     final String message = VoiceCommandController.isPermissionProblem(failure)
         ? VoiceCommandController.permissionDeniedMessage
@@ -615,16 +741,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         lower == 'say that again' ||
         lower == 'repeat please' ||
         lower == 'again please';
-  }
-
-  /// Announce a locked-in result at most once per currency.
-  void _announceResult(CurrencyRecognition rec) {
-    if (!_voiceEnabled) return;
-    // Never talk over the user while they are holding the microphone open.
-    if (_voiceCommand.isHolding || _voiceCommand.isListening) return;
-    if (!_gate.allowsResult(rec)) return;
-    _gate.markResult(rec);
-    _voice.enqueueSpeech('This appears to be a ${rec.spokenLabel}.');
   }
 
   void _announceUncertain() {
@@ -647,26 +763,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   // INTRO CARD
   // ------------------------------------------------------------
 
-  void _dismissIntroCard() {
-    if (!_showIntroCard) return;
-    if (!SettingsScope.of(context).animationsEnabled) {
-      setState(() => _showIntroCard = false);
-      return;
-    }
-    _introController.reverse().whenComplete(() {
-      if (mounted && _showIntroCard) setState(() => _showIntroCard = false);
-    });
-  }
-
-  void _presentIntroCard() {
-    if (_showIntroCard) {
-      _introController.forward();
-      return;
-    }
-    setState(() => _showIntroCard = true);
-    _introController.forward();
-  }
-
   bool get _sessionActive =>
       _phase == _CurrencyPhase.scanning ||
       _phase == _CurrencyPhase.identified ||
@@ -681,98 +777,121 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
     final Size size = MediaQuery.of(context).size;
     final bool compact = size.height < 700;
 
-    return PopScope(
-      canPop: !_sessionActive,
-      onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop || !mounted || !_sessionActive) return;
-        await _stopScan();
+    Offset normal(Offset p) => p / size.shortestSide;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) =>
+          _gesture.down(e.pointer, normal(e.position), _clock.elapsed),
+      onPointerMove: (e) => _gesture.move(e.pointer, normal(e.position)),
+      onPointerCancel: (e) => _gesture.cancel(e.pointer),
+      onPointerUp: (e) {
+        final amount = _gesture.up(
+          e.pointer,
+          normal(e.position),
+          _clock.elapsed,
+        );
+        if (amount == null ||
+            !_sessionActive ||
+            ModalRoute.of(context)?.isCurrent != true)
+          return;
+        setState(() => _total += amount);
+        VibrationService.instance.impactTap();
+        final total = SettingsService.instance.smart(SmartOption.countTotals)
+            ? ' Total $_total rupees.'
+            : '';
+        final isCurrent = _gesture.current?.counted == true;
+        if (isCurrent) _nextPrompt?.cancel();
+        _voice.enqueueSpeech(
+          'Added $amount rupees.$total${isCurrent ? ' Place the next note.' : ''}',
+          priority: 10,
+        );
       },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFD),
-        resizeToAvoidBottomInset: false,
-        body: SafeArea(
-          child: PressAndHoldVoiceRegion(
-            controller: _voiceCommand,
-            enabled: _voiceActivationEnabled,
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                Column(
-                  children: <Widget>[
-                    _buildHeader(compact),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          compact ? 14 : 18,
-                          8,
-                          compact ? 14 : 18,
-                          compact ? 10 : 16,
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            Expanded(
-                              flex: 6,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(22),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: <Widget>[
-                                    if (_showIntroCard)
-                                      ExcludeSemantics(
-                                        child: _buildCamera(compact),
-                                      )
-                                    else
+      child: PopScope(
+        canPop: !_sessionActive,
+        onPopInvokedWithResult: (bool didPop, Object? result) async {
+          if (didPop || !mounted || !_sessionActive) return;
+          await _stopScan();
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF8FAFD),
+          resizeToAvoidBottomInset: false,
+          body: SafeArea(
+            child: PressAndHoldVoiceRegion(
+              controller: _voiceCommand,
+              canBeginHold: () =>
+                  !(_gesture.betweenStrokes &&
+                      _clock.elapsed < _gesture.completionDeadline),
+              onBeginHold: _gesture.cancelStroke,
+              enabled: _voiceActivationEnabled,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Column(
+                    children: <Widget>[
+                      ScanningHeader(compact: compact),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            compact ? 14 : 18,
+                            8,
+                            compact ? 14 : 18,
+                            compact ? 10 : 16,
+                          ),
+                          child: Column(
+                            children: <Widget>[
+                              Expanded(
+                                flex: 6,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(22),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: <Widget>[
                                       Semantics(
-                                        container: true,
                                         label: 'Currency Recognition camera',
                                         child: _buildCamera(compact),
                                       ),
-                                    if (_showIntroCard)
-                                      _CurrencyIntroCard(
-                                        animation: _introController,
-                                        ready:
-                                            _phase !=
-                                            _CurrencyPhase.initializing,
-                                        available:
-                                            _phase != _CurrencyPhase.error,
-                                        busy: _scanInProgress,
-                                        onStart: _startScan,
-                                        onRetry: _retry,
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            SizedBox(height: compact ? 8 : 12),
-                            _buildStatusCard(compact),
-                            SizedBox(height: compact ? 8 : 12),
-                            _buildNextActionCard(compact),
-                            SizedBox(height: compact ? 8 : 12),
-                            _buildStartScanningButton(compact),
-                            if (_result != null) ...<Widget>[
                               SizedBox(height: compact ? 8 : 12),
-                              _buildResultCard(compact),
+                              _buildStatusCard(compact),
+                              SizedBox(height: compact ? 8 : 12),
+                              Text(
+                                'Total: ₹$_total',
+                                semanticsLabel: 'Running total $_total rupees',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: compact ? 8 : 12),
+                              _buildStartScanningButton(compact),
+                              if (_result != null) ...<Widget>[
+                                SizedBox(height: compact ? 8 : 12),
+                                _buildResultCard(compact),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                // Above everything, transparent, purely decorative. The hold
-                // gesture that opened it owns the release.
-                Positioned.fill(
-                  child: VoiceSearchOverlay(controller: _voiceCommand),
-                ),
-                // Hidden 1x1 speech WebView, only when nothing else hosts it.
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: 1,
-                  height: 1,
-                  child: IgnorePointer(child: _speechWebViewHost()),
-                ),
-              ],
+                    ],
+                  ),
+                  // Above everything, transparent, purely decorative. The hold
+                  // gesture that opened it owns the release.
+                  Positioned.fill(
+                    child: VoiceSearchOverlay(controller: _voiceCommand),
+                  ),
+                  // Hidden 1x1 speech WebView, only when nothing else hosts it.
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 1,
+                    height: 1,
+                    child: IgnorePointer(child: _speechWebViewHost()),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -783,18 +902,11 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   /// Press-and-hold only makes sense while a camera session is live; on the
   /// idle card the assistant would have nothing to act on.
   bool get _voiceActivationEnabled =>
+      _phase == _CurrencyPhase.ready ||
       _phase == _CurrencyPhase.scanning ||
       _phase == _CurrencyPhase.identified ||
       _phase == _CurrencyPhase.uncertain;
 
-  void _setMode(CurrencyScanMode mode) {
-    if (mode == _mode) return;
-    setState(() => _mode = mode);
-  }
-
-  /// Host the shared hidden speech WebView unless another screen (Navigate)
-  /// already hosts it. Two hosts would fight over the engine's single
-  /// controller, so the second one must stay out of the way.
   Widget _speechWebViewHost() {
     // Widget tests set FLUTTER_TEST; the native InAppWebView has no platform
     // channel there, so skip hosting it (the recognizer is unused in tests).
@@ -809,57 +921,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   // ------------------------------------------------------------
   // HEADER
   // ------------------------------------------------------------
-
-  Widget _buildHeader(bool compact) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        compact ? 12 : 18,
-        compact ? 8 : 14,
-        compact ? 12 : 18,
-        4,
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Semantics(
-              header: true,
-              label: 'VisionPath AI',
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'VisionPath ',
-                      style: TextStyle(
-                        fontSize: compact ? 20 : 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.2,
-                        color: const Color(0xFF182230),
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'AI',
-                      style: TextStyle(
-                        fontSize: compact ? 20 : 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.2,
-                        color: const Color(0xFF1769E0),
-                      ),
-                    ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          SoundModeButton(),
-          const SizedBox(width: 10),
-          const SettingsButton(),
-        ],
-      ),
-    );
-  }
 
   // ------------------------------------------------------------
   // CAMERA
@@ -883,13 +944,12 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
                       child: CustomPaint(painter: _CurrencyFramePainter()),
                     ),
                     Positioned(top: 14, left: 14, child: _statusPill()),
-                    if (!_showIntroCard)
-                      Positioned(
-                        left: 14,
-                        right: 14,
-                        bottom: 14,
-                        child: _guideBanner(),
-                      ),
+                    Positioned(
+                      left: 14,
+                      right: 14,
+                      bottom: 14,
+                      child: _guideBanner(),
+                    ),
                   ],
                 )
               : Center(
@@ -936,9 +996,9 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
         'READY',
       ),
       _CurrencyPhase.scanning => (
-        _paused ? Icons.pause_circle_outline : Icons.center_focus_strong,
+        Icons.center_focus_strong,
         const Color(0xFF4FC3F7),
-        _paused ? 'PAUSED' : 'SCANNING',
+        'SCANNING',
       ),
       _CurrencyPhase.identified => (
         Icons.verified_outlined,
@@ -1180,79 +1240,6 @@ class _CurrencyRecognitionScreenState extends State<CurrencyRecognitionScreen>
   // CONTROLS
   // ------------------------------------------------------------
 
-  Widget _buildControls(bool compact) {
-    return const SizedBox.shrink();
-  }
-
-  Widget _buildNextActionCard(bool compact) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(compact ? 14 : 18),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEEF4FF),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFD9E5FF)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: compact ? 44 : 50,
-            height: compact ? 44 : 50,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              Icons.camera_alt_outlined,
-              color: const Color(0xFF175CD3),
-              size: compact ? 24 : 27,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'NEXT ACTION',
-                  style: TextStyle(
-                    fontSize: compact ? 10 : 11,
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF667085),
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _phase == _CurrencyPhase.scanning
-                      ? 'Scanning in progress'
-                      : (_phase == _CurrencyPhase.ready
-                          ? 'Press START SCANNING'
-                          : (_phase == _CurrencyPhase.identified
-                              ? 'Scan another note'
-                              : (_phase == _CurrencyPhase.uncertain
-                                  ? 'Adjust position and continue'
-                                  : (_phase == _CurrencyPhase.error
-                                      ? (_permissionDenied
-                                          ? 'Allow camera access and retry'
-                                          : 'Retry scanning')
-                                      : 'Preparing camera...')))),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 15 : 17,
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF182230),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildStartScanningButton(bool compact) {
     String label;
     VoidCallback? action;
@@ -1339,433 +1326,3 @@ class _CurrencyFramePainter extends CustomPainter {
 
 /// Introductory title card shown over the camera rectangle until the user
 /// starts a scan. Reuses the design language of the Navigate/Read Text cards.
-class _CurrencyIntroCard extends StatelessWidget {
-  const _CurrencyIntroCard({
-    required this.animation,
-    required this.ready,
-    required this.available,
-    required this.busy,
-    required this.onStart,
-    this.onRetry,
-  });
-
-  final Animation<double> animation;
-  final bool ready;
-  final bool available;
-  final bool busy;
-  final VoidCallback onStart;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final CurvedAnimation curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    return Semantics(
-      container: true,
-      label: 'VisionPath AI. Currency Recognition.',
-      child: FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  Color(0xFF0B1424),
-                  Color(0xFF14203F),
-                  Color(0xFF1B2A5E),
-                ],
-                stops: <double>[0.0, 0.55, 1.0],
-              ),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  top: -70,
-                  right: -60,
-                  child: _GlowBlob(size: 230, color: const Color(0xFF2E7CF6)),
-                ),
-                Positioned(
-                  bottom: -90,
-                  left: -70,
-                  child: _GlowBlob(size: 260, color: const Color(0xFF7C5BFF)),
-                ),
-                Positioned(
-                  bottom: 120,
-                  right: -50,
-                  child: _GlowBlob(size: 180, color: const Color(0xFF4C8DFF)),
-                ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: const Color(0x1FFFFFFF)),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: LayoutBuilder(
-                    builder: (context, cons) {
-                      final bool short = cons.maxHeight < 300;
-                      final bool narrow = cons.maxWidth < 300;
-                      final double padH = narrow ? 20 : 28;
-                      final double padV = short ? 14 : 20;
-                      final double innerWidth =
-                          (cons.maxWidth - padH * 2).clamp(160.0, 420.0);
-
-                      return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: padH,
-                          vertical: padV,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: innerWidth),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                _LogoMark(size: short ? 56 : 68),
-                                const SizedBox(height: 14),
-                                _BrandTitle(fontSize: short ? 22 : 27),
-                                const SizedBox(height: 8),
-                                const _TaglineCurrency(),
-                                const SizedBox(height: 10),
-                                Container(
-                                  width: 46,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(2),
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF2E7CF6),
-                                        Color(0xFF7C5BFF)
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                const _SupportMessageCurrency(),
-                                const SizedBox(height: 24),
-                                const _CameraReadyPanelCurrency(),
-                                const SizedBox(height: 20),
-                                const _PageDots(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TaglineCurrency extends StatelessWidget {
-  const _TaglineCurrency();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'CURRENCY RECOGNITION',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: 14,
-        height: 1.3,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 2.4,
-        color: Color(0xFFDCE7FF),
-      ),
-    );
-  }
-}
-
-class _SupportMessageCurrency extends StatelessWidget {
-  const _SupportMessageCurrency();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'Identify Indian banknotes with real-time\ndetection and voice feedback',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: 12.5,
-        height: 1.45,
-        fontWeight: FontWeight.w500,
-        color: Color(0xCCFFFFFF),
-      ),
-    );
-  }
-}
-
-class _CameraReadyPanelCurrency extends StatelessWidget {
-  const _CameraReadyPanelCurrency();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(
-            Icons.payments_outlined,
-            color: Color(0xFF9FC6FF),
-            size: 22,
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text(
-                  'Banknote Detection',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.25,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Real-time currency recognition and voice assistance',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.25,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xB3FFFFFF),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LogoMark extends StatelessWidget {
-  const _LogoMark({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.30),
-          width: 1.4,
-        ),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2E7CF6), Color(0xFF6E5BFF)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF60A5FF).withValues(alpha: 0.45),
-            blurRadius: 26,
-            spreadRadius: 1,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Icon(Icons.payments_outlined, color: Colors.white, size: size * 0.48),
-    );
-  }
-}
-
-class _BrandTitle extends StatelessWidget {
-  const _BrandTitle({required this.fontSize});
-
-  final double fontSize;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: 'VisionPath ',
-            style: TextStyle(
-              fontSize: fontSize,
-              height: 1.1,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
-              color: Colors.white,
-            ),
-          ),
-          TextSpan(
-            text: 'AI',
-            style: TextStyle(
-              fontSize: fontSize,
-              height: 1.1,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
-              color: const Color(0xFF8FB6FF),
-            ),
-          ),
-        ],
-      ),
-      textAlign: TextAlign.center,
-    );
-  }
-}
-
-class _GlowBlob extends StatelessWidget {
-  const _GlowBlob({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.55),
-            color.withValues(alpha: 0.0),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PageDots extends StatelessWidget {
-  const _PageDots();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(3, (i) {
-        return Container(
-          width: 6,
-          height: 6,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: i == 1
-                ? const Color(0xFF9FC6FF)
-                : Colors.white.withValues(alpha: 0.28),
-          ),
-        );
-      }),
-    );
-  }
-}
-
-/// Which kinds of currency the next scan should analyse.
-///
-/// A kind whose model did not load is shown but disabled, so the user can see
-/// what the app supports instead of discovering it mid-scan. Picking a mode
-/// never widens what is claimed: only loaded models contribute results.
-class _ModeSelector extends StatelessWidget {
-  const _ModeSelector({
-    required this.mode,
-    required this.onModeChanged,
-    required this.banknoteAvailable,
-    required this.coinAvailable,
-  });
-
-  final CurrencyScanMode mode;
-  final ValueChanged<CurrencyScanMode> onModeChanged;
-  final bool banknoteAvailable;
-  final bool coinAvailable;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool bothAvailable = banknoteAvailable || coinAvailable;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        const Text(
-          'Scan for',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SegmentedButton<CurrencyScanMode>(
-          showSelectedIcon: false,
-          selected: <CurrencyScanMode>{mode},
-          onSelectionChanged: (Set<CurrencyScanMode> selection) {
-            if (selection.isNotEmpty) onModeChanged(selection.first);
-          },
-          segments: <ButtonSegment<CurrencyScanMode>>[
-            ButtonSegment<CurrencyScanMode>(
-              value: CurrencyScanMode.both,
-              label: const Text('Both'),
-              enabled: bothAvailable,
-            ),
-            ButtonSegment<CurrencyScanMode>(
-              value: CurrencyScanMode.banknote,
-              label: const Text('Notes'),
-              enabled: banknoteAvailable,
-            ),
-            ButtonSegment<CurrencyScanMode>(
-              value: CurrencyScanMode.coin,
-              label: const Text('Coins'),
-              enabled: coinAvailable,
-            ),
-          ],
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            backgroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (Set<WidgetState> states) => states.contains(WidgetState.selected)
-                  ? const Color(0xFF1769E0)
-                  : Colors.transparent,
-            ),
-            foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-              (Set<WidgetState> states) => states.contains(WidgetState.selected)
-                  ? Colors.white
-                  : Colors.white70,
-            ),
-            side: WidgetStatePropertyAll<BorderSide>(
-              BorderSide(color: Colors.white.withValues(alpha: 0.25)),
-            ),
-            textStyle: const WidgetStatePropertyAll<TextStyle>(
-              TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}

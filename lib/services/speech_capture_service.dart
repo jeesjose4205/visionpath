@@ -26,6 +26,8 @@ class SpeechCaptureService extends ChangeNotifier {
   Object? _activeInput;
 
   bool _capturing = false;
+  bool _finalTranscript = false;
+  bool get finalTranscript => _finalTranscript;
   String _capturedText = '';
   String _lastError = '';
   int _generation = 0;
@@ -74,6 +76,7 @@ class SpeechCaptureService extends ChangeNotifier {
   Future<bool> _startCapture() async {
     _capturing = true;
     final int generation = ++_generation;
+    _finalTranscript = false;
     _capturedText = '';
     _lastError = '';
     notifyListeners();
@@ -126,6 +129,7 @@ class SpeechCaptureService extends ChangeNotifier {
     final String text = _capturedText;
     _capturing = false;
     _generation++;
+    _finalTranscript = false;
     _capturedText = '';
     await _stopInput();
     notifyListeners();
@@ -137,6 +141,7 @@ class SpeechCaptureService extends ChangeNotifier {
     if (!_capturing && _activeInput == null) return;
     _capturing = false;
     _generation++;
+    _finalTranscript = false;
     _capturedText = '';
     final active = _activeInput;
     _activeInput = null;
@@ -171,12 +176,14 @@ class SpeechCaptureService extends ChangeNotifier {
   void _bindInput(Object input) {
     void onPartial(String text) {
       if (!_capturing) return;
+      _finalTranscript = false;
       _capturedText = text;
       notifyListeners();
     }
 
     void onResult(String text) {
       if (!_capturing) return;
+      _finalTranscript = true;
       _capturedText = text;
       notifyListeners();
     }

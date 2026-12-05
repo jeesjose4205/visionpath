@@ -46,6 +46,7 @@ class VoiceCommandController extends ChangeNotifier {
   static const Duration holdThreshold = Duration(milliseconds: 350);
 
   /// Called with the recognized transcript once the user releases the screen.
+  static void Function()? openEmergency;
   void Function(String transcript)? onCommand;
 
   /// Called when the hold produced nothing usable.
@@ -197,7 +198,11 @@ class VoiceCommandController extends ChangeNotifier {
     }
 
     _notify();
-    onCommand?.call(transcript);
+    if (openEmergency != null && const {'sos','open sos','open emergency','s o s'}.contains(transcript.toLowerCase())) {
+      openEmergency!();
+    } else {
+      onCommand?.call(transcript);
+    }
   }
 
   /// Abort without acting (screen disposed, navigation stopped).

@@ -12,8 +12,9 @@ import 'package:camera/camera.dart';
 /// derived from [width]/[height] are therefore always portrait and unambiguous.
 ({Uint8List rgba, int width, int height})? convertFrameToPortraitRgba(
   CameraImage image,
-  int quarterTurns,
-) {
+  int quarterTurns, {
+  int? maxDimension,
+}) {
   if (image.format.group != ImageFormatGroup.yuv420) {
     print('FRAME_YUV_FORMAT_UNEXPECTED: ${image.format.group}');
     return null;
@@ -37,14 +38,23 @@ import 'package:camera/camera.dart';
   final uStride = uPlane.bytesPerPixel ?? 1;
   final vStride = vPlane.bytesPerPixel ?? 1;
 
-  // YUV -> RGB, row-major in sensor orientation.
-  final rgb = Uint8List(width * height * 3);
-  int out = 0;
-  for (var y = 0; y < height; y++) {
+  final longest = width > height ? width : height;
+  final scale = maxDimension == null || longest <= maxDimension
+      ? 1.0
+      : maxDimension / longest;
+  final sampledW = (width * scale).round().clamp(1, width);
+  final sampledH = (height * scale).round().clamp(1, height);
+  final rotation = quarterTurns % 4;
+  final w = rotation.isOdd ? sampledH : sampledW;
+  final h = rotation.isOdd ? sampledW : sampledH;
+  final rgba = Uint8List(w * h * 4);
+  for (var iy = 0; iy < sampledH; iy++) {
+    final y = iy * height ~/ sampledH;
     final yRow = y * yPlane.bytesPerRow;
     final uRow = (y ~/ 2) * uPlane.bytesPerRow;
     final vRow = (y ~/ 2) * vPlane.bytesPerRow;
-    for (var x = 0; x < width; x++) {
+    for (var ix = 0; ix < sampledW; ix++) {
+      final x = ix * width ~/ sampledW;
       final yIndex = (yRow + x * yStride).clamp(0, yPlane.bytes.length - 1);
       final uIndex = (uRow + (x ~/ 2) * uStride).clamp(
         0,
@@ -58,45 +68,18 @@ import 'package:camera/camera.dart';
       final u = uPlane.bytes[uIndex] - 128;
       final v = vPlane.bytes[vIndex] - 128;
 
-      rgb[out++] = (yv + 1.370705 * v).round().clamp(0, 255);
-      rgb[out++] = (yv - 0.337633 * u - 0.698001 * v).round().clamp(0, 255);
-      rgb[out++] = (yv + 1.732446 * u).round().clamp(0, 255);
+      final pixel = switch (rotation) {
+        1 => ix * w + sampledH - 1 - iy,
+        2 => (sampledH - 1 - iy) * w + sampledW - 1 - ix,
+        3 => (sampledW - 1 - ix) * w + iy,
+        _ => iy * w + ix,
+      };
+      final out = pixel * 4;
+      rgba[out] = (yv + 1.370705 * v).round().clamp(0, 255);
+      rgba[out + 1] = (yv - 0.337633 * u - 0.698001 * v).round().clamp(0, 255);
+      rgba[out + 2] = (yv + 1.732446 * u).round().clamp(0, 255);
+      rgba[out + 3] = 255;
     }
   }
-
-  // Rotate clockwise into upright portrait. A 90-degree CW rotation maps
-  // input (x, y) -> (height - 1 - y, x) and swaps the buffer dimensions.
-  var w = width;
-  var h = height;
-  var pixels = rgb;
-  for (var turn = 0; turn < (quarterTurns % 4); turn++) {
-    final inW = w;
-    final inH = h;
-    final rotated = Uint8List(inW * inH * 3);
-    for (var y = 0; y < inH; y++) {
-      for (var x = 0; x < inW; x++) {
-        final src = (y * inW + x) * 3;
-        final dx = inH - 1 - y;
-        final dy = x;
-        final dst = (dy * inH + dx) * 3;
-        rotated[dst] = pixels[src];
-        rotated[dst + 1] = pixels[src + 1];
-        rotated[dst + 2] = pixels[src + 2];
-      }
-    }
-    w = inH;
-    h = inW;
-    pixels = rotated;
-  }
-
-  // RGB -> RGBA (alpha 255) for InputImage.fromBitmap.
-  final rgba = Uint8List(w * h * 4);
-  for (var i = 0, j = 0; i < pixels.length; i += 3, j += 4) {
-    rgba[j] = pixels[i];
-    rgba[j + 1] = pixels[i + 1];
-    rgba[j + 2] = pixels[i + 2];
-    rgba[j + 3] = 255;
-  }
-
   return (rgba: rgba, width: w, height: h);
 }

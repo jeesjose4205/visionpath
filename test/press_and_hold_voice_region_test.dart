@@ -126,7 +126,7 @@ void main() {
     expect(controller.ends, 1);
   });
 
-  testWidgets('a second finger does not restart the threshold timer',
+  testWidgets('a second finger cancels hold activation',
       (WidgetTester tester) async {
     await tester.pumpWidget(harness());
     final TestGesture first = await tester.startGesture(
@@ -140,12 +140,12 @@ void main() {
     // the second finger restarted the timer this would not have fired yet, and
     // a resting thumb could hold the microphone shut indefinitely.
     await tester.pump(const Duration(milliseconds: 250));
-    expect(controller.begins, 1);
+    expect(controller.begins, 0);
 
     await first.up();
     await second.up();
     await tester.pump();
-    expect(controller.ends, 1);
+    expect(controller.ends, 0);
   });
 
   testWidgets('dragging across the screen is not a hold',

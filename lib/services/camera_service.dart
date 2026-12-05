@@ -247,7 +247,31 @@ class CameraService with ChangeNotifier {
   }
 
   /// Set the frame processing callback.
+  int _lease = 0;
+  void monitorScannerFrames() {
+    if (_controller == null || !_isImageStreamActive) return;
+    final lease = _lease;
+    var previous = _framesReceived;
+    _streamWatchdog?.cancel();
+    _streamWatchdog = Timer.periodic(const Duration(seconds: 4), (timer) async {
+      if (lease != _lease || !_isImageStreamActive) { timer.cancel(); return; }
+      if (previous != _framesReceived) { previous = _framesReceived; return; }
+      timer.cancel();
+      await stopImageStream();
+      if (_lease != lease + 1 || _controller == null) return;
+      for(final delay in [Duration.zero,const Duration(milliseconds:350),const Duration(seconds:1)]) {
+        if(delay!=Duration.zero) await Future<void>.delayed(delay);
+        if(_lease!=lease+1 || _controller==null) return;
+        if(await startImageStream()) {
+          if(_lease==lease+1) monitorScannerFrames();
+          return;
+        }
+      }
+    });
+  }
+
   void setOnFrameAvailable(OnFrameAvailable callback) {
+    _lease++;
     _onFrameAvailable = callback;
   }
 
@@ -293,6 +317,7 @@ class CameraService with ChangeNotifier {
 
   /// Stop the image stream. Safe to call multiple times.
   Future<bool> stopImageStream() async {
+    _lease++;
     _streamWatchdog?.cancel();
     _streamWatchdog = null;
 
@@ -360,6 +385,7 @@ class CameraService with ChangeNotifier {
 
   /// Stop the image stream synchronously (used during teardown).
   void _stopImageStreamSync() {
+    _lease++;
     _streamWatchdog?.cancel();
     _streamWatchdog = null;
     if (_isImageStreamActive && _controller != null) {

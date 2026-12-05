@@ -38,6 +38,12 @@ class EmergencyContactService extends ChangeNotifier {
     _contacts
       ..clear()
       ..addAll(raw.map(_decodeEntry).whereType<EmergencyContact>());
+    // Re-encode legacy Android lists through the installed preferences codec.
+    // The service reads this same private contact list when Flutter is absent.
+    if (raw.isNotEmpty && prefs.getBool('fall.contactListJson') != true) {
+      await prefs.setStringList(_contactsKey, raw);
+      await prefs.setBool('fall.contactListJson', true);
+    }
     _loaded = true;
     notifyListeners();
   }

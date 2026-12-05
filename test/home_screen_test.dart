@@ -1,3 +1,5 @@
+import 'package:visionpath/widgets/press_and_hold_voice_region.dart';
+import 'package:visionpath/screens/clothing_assistant_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -27,8 +29,9 @@ void main() {
     FlutterError.onError = (FlutterErrorDetails details) {
       final String message = details.exceptionAsString();
       final bool overflow = message.contains('A RenderFlex overflowed');
-      final bool disposal =
-          message.contains("Looking up a deactivated widget's ancestor is unsafe");
+      final bool disposal = message.contains(
+        "Looking up a deactivated widget's ancestor is unsafe",
+      );
       if (!overflow && !disposal) {
         originalOnError?.call(details);
       }
@@ -89,13 +92,30 @@ void main() {
   Future<void> popUntilNavigate(WidgetTester tester) async {
     // The root route may be offstage (hidden under a settled route above it),
     // so look for it even when the Navigator marks it offstage.
-    Navigator.of(tester.element(find.byType(NavigateScreen, skipOffstage: false)))
-        .popUntil((route) => route.isFirst);
+    Navigator.of(
+      tester.element(find.byType(NavigateScreen, skipOffstage: false)),
+    ).popUntil((route) => route.isFirst);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Navigate is the root screen: swipes open pages and back',
-      (WidgetTester tester) async {
+  testWidgets(
+    'Clothing voice command opens the idle assistant without a Home shortcut',
+    (tester) async {
+      await pumpApp(tester);
+      expect(find.byIcon(Icons.checkroom), findsNothing);
+      final region = tester.widget<PressAndHoldVoiceRegion>(
+        find.byType(PressAndHoldVoiceRegion).first,
+      );
+      region.controller.onCommand!('Clothing');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ClothingAssistantScreen), findsOneWidget);
+      expect(find.text('START SCANNING'), findsOneWidget);
+    },
+  );
+  testWidgets('Navigate is the root screen: swipes open pages and back', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     await pumpApp(tester);
 
@@ -134,8 +154,9 @@ void main() {
     expect(find.byType(NavigateScreen), findsOneWidget);
   });
 
-  testWidgets('Navigate swipe navigation does not stack duplicate pages',
-      (WidgetTester tester) async {
+  testWidgets('Navigate swipe navigation does not stack duplicate pages', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     await pumpNavigate(tester);
 
@@ -169,11 +190,15 @@ void main() {
     await tester.fling(find.byType(NavigateScreen), const Offset(-320, 0), 900);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 950));
-    expect(find.byType(FamiliarFacesScreen, skipOffstage: false), findsOneWidget);
+    expect(
+      find.byType(FamiliarFacesScreen, skipOffstage: false),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('edge swipes are ignored so pages stay on screen',
-      (WidgetTester tester) async {
+  testWidgets('edge swipes are ignored so pages stay on screen', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     await pumpNavigate(tester);
 
@@ -205,8 +230,9 @@ void main() {
     expect(find.byType(ReadTextScreen), findsOneWidget);
   });
 
-  testWidgets('Settings opens the existing Settings screen from Navigate',
-      (WidgetTester tester) async {
+  testWidgets('Settings opens the existing Settings screen from Navigate', (
+    WidgetTester tester,
+  ) async {
     setPhoneSurface(tester);
     await pumpNavigate(tester);
 

@@ -1,3 +1,6 @@
+import 'clothing_assistant_screen.dart';
+import '../services/clothing_colour_service.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -41,10 +44,10 @@ import '../services/voice_command_controller.dart';
 import '../widgets/camera_preview_fit.dart';
 import '../widgets/depth_debug_overlay.dart';
 import '../widgets/detection_overlay.dart';
-import '../widgets/settings_button.dart';
+
 import '../widgets/settings_scope.dart';
 import '../widgets/sos_gesture.dart';
-import '../widgets/sound_mode_button.dart';
+import '../widgets/scanning_header.dart';
 import '../widgets/target_status_chip.dart';
 import '../widgets/press_and_hold_voice_region.dart';
 import '../widgets/voice_search_overlay.dart';
@@ -1537,7 +1540,7 @@ class _NavigateScreenState extends State<NavigateScreen>
             SafeArea(
               child: Column(
                 children: [
-                  _buildHeader(compact),
+                  ScanningHeader(compact: compact),
 
                   Expanded(
                     child: Padding(
@@ -1638,8 +1641,14 @@ class _NavigateScreenState extends State<NavigateScreen>
     try {
       // Currency recognition outranks the object navigator: its phrases are
       // more specific and must never be mistaken for a "find a ..." search.
+      if (isClothingCommand(transcript)) {
+        unawaited(_openCurrencyRecognition(clothing: true));
+        return;
+      }
       if (CurrencyCommandParser.matches(transcript)) {
-        unawaited(_openCurrencyRecognition());
+        unawaited(
+          _openCurrencyRecognition(),
+        );
         return;
       }
       if (_targetNavigation.handleCommand(transcript)) return;
@@ -1733,7 +1742,9 @@ class _NavigateScreenState extends State<NavigateScreen>
   /// camera it is stopped first, because that releases the single shared
   /// CameraController and its frame callback, which the currency screen then
   /// takes over. Without this the two screens would fight over one stream.
-  Future<void> _openCurrencyRecognition() async {
+  Future<void> _openCurrencyRecognition({
+    bool clothing = false,
+  }) async {
     if (_currencyOpening) return;
     _currencyOpening = true;
     try {
@@ -1749,7 +1760,9 @@ class _NavigateScreenState extends State<NavigateScreen>
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const CurrencyRecognitionScreen(),
+          builder: (_) => clothing
+              ? const ClothingAssistantScreen()
+              : const CurrencyRecognitionScreen(),
         ),
       );
     } finally {
@@ -1784,59 +1797,6 @@ class _NavigateScreenState extends State<NavigateScreen>
   // HEADER
   // ------------------------------------------------------------
 
-  Widget _buildHeader(bool compact) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        compact ? 12 : 18,
-        compact ? 8 : 14,
-        compact ? 12 : 18,
-        4,
-      ),
-      child: Row(
-        children: [
-          // Persistent app title, top-left.
-          Expanded(
-            child: Semantics(
-              header: true,
-              label: 'VisionPath AI',
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: 'VisionPath '),
-                    TextSpan(
-                      text: 'AI',
-                      style: const TextStyle(color: Color(0xFF1769E0)),
-                    ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: compact ? 20 : 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.2,
-                  color: const Color(0xFF182230),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          // The voice assistant is no longer a button: the whole screen is the
-          // press-and-hold target, so a user never has to find a small icon.
-          const SizedBox(width: 10),
-
-          // Ringer switch: sound -> vibrate -> muted.
-          SoundModeButton(),
-
-          const SizedBox(width: 10),
-
-          const SettingsButton(),
-        ],
-      ),
-    );
-  }
 
   // ------------------------------------------------------------
   // CAMERA PREVIEW + DETECTION OVERLAY

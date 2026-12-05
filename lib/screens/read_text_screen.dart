@@ -1,3 +1,6 @@
+import 'clothing_assistant_screen.dart';
+import '../services/clothing_colour_service.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -190,7 +193,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
 
   void _applySettings() {
     final s = SettingsService.instance;
-// Vibrate mode silences reading like a phone ringer; the finished-read
+    // Vibrate mode silences reading like a phone ringer; the finished-read
     // alert becomes a single vibration instead of "End of text.". Global
     // Voice Guidance / Global Voice Mute are applied centrally by VoiceService,
     // so only feature intent lives here.
@@ -245,7 +248,9 @@ class _ReadTextScreenState extends State<ReadTextScreen>
     print('READ_TEXT_CAMERA_INIT_RESULT: $ok');
     setState(() {
       _cameraFailed = !ok;
-      _statusDetail = ok ? 'Look for text to scan' : (cs.errorMessage ?? 'Camera failed');
+      _statusDetail = ok
+          ? 'Look for text to scan'
+          : (cs.errorMessage ?? 'Camera failed');
     });
     if (!ok && cs.errorMessage != null) {
       print('READ_TEXT_CAMERA_INIT_FAILED: ${cs.errorMessage}');
@@ -275,16 +280,22 @@ class _ReadTextScreenState extends State<ReadTextScreen>
     final cs = _cameraService;
     if (cs == null) return;
     try {
-      final converted =
-          _ocr.convertFrameToPortraitRgba(image, cs.imageRotationQuarterTurns);
+      final converted = _ocr.convertFrameToPortraitRgba(
+        image,
+        cs.imageRotationQuarterTurns,
+      );
       if (converted == null) return;
 
-      final OcrResult? ocr =
-          await _ocr.recognizeRgba(converted.rgba, converted.width, converted.height);
+      final OcrResult? ocr = await _ocr.recognizeRgba(
+        converted.rgba,
+        converted.width,
+        converted.height,
+      );
       if (!mounted || ocr == null) return;
 
-      final guidance =
-          _guidance.analyze([for (final b in ocr.blocks) b.region]);
+      final guidance = _guidance.analyze([
+        for (final b in ocr.blocks) b.region,
+      ]);
       if (!mounted) return;
 
       setState(() {
@@ -296,7 +307,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       });
       _announceGuidance(guidance);
 
-// Auto-capture once the frame is stable (assisted mode only).
+      // Auto-capture once the frame is stable (assisted mode only).
       //
       // Automatic Text Reading is the setting that owns this behaviour. It is
       // deliberately NOT the same thing as voice being on: the user may still
@@ -371,8 +382,10 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         // Fallback: use the latest live frame converted to a PNG file.
         final CameraImage? latest = cs.latestImage;
         if (latest != null) {
-          final converted =
-              _ocr.convertFrameToPortraitRgba(latest, cs.imageRotationQuarterTurns);
+          final converted = _ocr.convertFrameToPortraitRgba(
+            latest,
+            cs.imageRotationQuarterTurns,
+          );
           if (converted != null) {
             path = await _writeFramePng(
               rgba: converted.rgba,
@@ -401,8 +414,8 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       });
 
       // The script was applied in [_applySettings], which covers both the live
-    // frame path and this one.
-    final OcrResult result = await _ocr.recognizePath(path);
+      // frame path and this one.
+      final OcrResult result = await _ocr.recognizePath(path);
       if (!mounted) return;
 
       if (result.hasText) {
@@ -411,8 +424,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         _autoCaptureDone = true;
         setState(() {
           _phase = _ReadPhase.result;
-          _statusDetail =
-              'Recognized ${result.charCount} characters';
+          _statusDetail = 'Recognized ${result.charCount} characters';
         });
         if (_voiceEnabled) {
           unawaited(_startReadAloud());
@@ -458,12 +470,15 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         completer.complete,
       );
       final ui.Image image = await completer.future;
-      final ByteData? data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ByteData? data = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
       image.dispose();
       if (data == null) return null;
       final int ts = DateTime.now().millisecondsSinceEpoch;
-      final File file =
-          File('${Directory.systemTemp.path}/read_text_capture_$ts.png');
+      final File file = File(
+        '${Directory.systemTemp.path}/read_text_capture_$ts.png',
+      );
       await file.writeAsBytes(data.buffer.asUint8List());
       print('CAPTURE_FRAME_FALLBACK_WRITTEN: ${file.path}');
       return file.path;
@@ -498,12 +513,11 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       _statusDetail = 'Reading aloud...';
     });
 
-final chunks = _chunkText(text);
+    final chunks = _chunkText(text);
     // Reading Speed applies to OCR read-aloud only. It is passed as a
     // per-reading override, so changing it cannot alter the global Speech Rate
     // that navigation and object announcements use.
-    final double readingRate = switch (
-        SettingsService.instance.readingSpeed) {
+    final double readingRate = switch (SettingsService.instance.readingSpeed) {
       SpeechRate.slow => 0.35,
       SpeechRate.normal => 0.5,
       SpeechRate.fast => 0.75,
@@ -554,8 +568,9 @@ final chunks = _chunkText(text);
         chunks.add(para);
         continue;
       }
-      final sentences =
-          para.split(RegExp(r'(?<=[.!?])\s+')).where((s) => s.isNotEmpty);
+      final sentences = para
+          .split(RegExp(r'(?<=[.!?])\s+'))
+          .where((s) => s.isNotEmpty);
       final buffer = StringBuffer();
       for (final sentence in sentences) {
         if (buffer.isNotEmpty && buffer.length + sentence.length + 1 > maxLen) {
@@ -644,7 +659,7 @@ final chunks = _chunkText(text);
 
   /// (icon, tile background, icon color, title, subtitle) for the status card.
   ({IconData icon, Color tile, Color accent, String title, String subtitle})
-      _statusCardData() {
+  _statusCardData() {
     if (_cameraFailed) {
       return (
         icon: Icons.error_outline,
@@ -777,68 +792,70 @@ final chunks = _chunkText(text);
         },
 
         child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFD),
-        body: _buildVoiceActivationArea(
-          SafeArea(
-            child: Column(
-            children: [
-              _buildHeader(compact),
+          backgroundColor: const Color(0xFFF8FAFD),
+          body: _buildVoiceActivationArea(
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(compact),
 
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 14 : 18,
-                    8,
-                    compact ? 14 : 18,
-                    compact ? 10 : 16,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        flex: 6,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (_showIntroCard)
-                                ExcludeSemantics(child: _buildMedia(compact))
-                              else
-                                Semantics(
-                                  container: true,
-                                  label: 'Read Text camera',
-                                  child: _buildMedia(compact),
-                                ),
-                              if (_showIntroCard)
-                                _ReadIntroTitleCard(
-                                  animation: _introController,
-                                ),
-                            ],
-                          ),
-                        ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 14 : 18,
+                        8,
+                        compact ? 14 : 18,
+                        compact ? 10 : 16,
                       ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(22),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (_showIntroCard)
+                                    ExcludeSemantics(
+                                      child: _buildMedia(compact),
+                                    )
+                                  else
+                                    Semantics(
+                                      container: true,
+                                      label: 'Read Text camera',
+                                      child: _buildMedia(compact),
+                                    ),
+                                  if (_showIntroCard)
+                                    _ReadIntroTitleCard(
+                                      animation: _introController,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildStatusCard(compact),
+                          _buildStatusCard(compact),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildNextActionCard(compact),
+                          _buildNextActionCard(compact),
 
-                      SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 8 : 12),
 
-                      _buildPrimaryArea(compact),
+                          _buildPrimaryArea(compact),
 
-                      _speechWebViewHost(),
-                    ],
+                          _speechWebViewHost(),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-          ),
-        ),
         ),
       ),
     );
@@ -860,9 +877,7 @@ final chunks = _chunkText(text);
         children: <Widget>[
           readText,
           // Above everything, transparent, purely decorative.
-          Positioned.fill(
-            child: VoiceSearchOverlay(controller: _voiceCommand),
-          ),
+          Positioned.fill(child: VoiceSearchOverlay(controller: _voiceCommand)),
         ],
       ),
     );
@@ -872,17 +887,22 @@ final chunks = _chunkText(text);
   /// main screen, before any reading session exists; this screen owns no other
   /// voice commands, so anything else is left alone.
   void _onVoiceCommand(String transcript) {
+    if (isClothingCommand(transcript)) {
+      unawaited(_openCurrencyRecognition(clothing: true));
+      return;
+    }
     if (CurrencyCommandParser.matches(transcript)) {
-      unawaited(_openCurrencyRecognition());
+      unawaited(
+        _openCurrencyRecognition(),
+      );
     }
   }
 
   /// Speak the reason the hold produced nothing usable.
   void _onVoiceCommandFailure(VoiceCommandFailure failure) {
-    final String message =
-        VoiceCommandController.isPermissionProblem(failure)
-            ? VoiceCommandController.permissionDeniedMessage
-            : VoiceCommandController.nothingHeardMessage;
+    final String message = VoiceCommandController.isPermissionProblem(failure)
+        ? VoiceCommandController.permissionDeniedMessage
+        : VoiceCommandController.nothingHeardMessage;
     _voice.enqueueSpeech(message);
   }
 
@@ -893,7 +913,9 @@ final chunks = _chunkText(text);
   /// frame callback and the image stream the currency screen then takes over.
   /// The assistant's own listening session is closed before the handover so
   /// the currency screen starts with a free microphone.
-  Future<void> _openCurrencyRecognition() async {
+  Future<void> _openCurrencyRecognition({
+    bool clothing = false,
+  }) async {
     if (_currencyOpening) return;
     _currencyOpening = true;
     try {
@@ -903,7 +925,9 @@ final chunks = _chunkText(text);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const CurrencyRecognitionScreen(),
+          builder: (_) => clothing
+              ? const ClothingAssistantScreen()
+              : const CurrencyRecognitionScreen(),
         ),
       );
     } finally {
@@ -925,12 +949,9 @@ final chunks = _chunkText(text);
     return SizedBox(
       width: 1,
       height: 1,
-      child: IgnorePointer(
-        child: ClipRect(child: engine.build()),
-      ),
+      child: IgnorePointer(child: ClipRect(child: engine.build())),
     );
   }
-
 
   Widget _buildHeader(bool compact) {
     return Padding(
@@ -969,7 +990,6 @@ final chunks = _chunkText(text);
             ),
           ),
 
-
           // Ringer switch: sound -> vibrate -> muted.
           SoundModeButton(),
 
@@ -995,23 +1015,24 @@ final chunks = _chunkText(text);
           errorMessage: cameraService.errorMessage,
           textRegion: _lastGuidance?.region,
           blockCount: _lastGuidance?.blockCount ?? 0,
-          showFrame: _phase != _ReadPhase.capturing &&
+          showFrame:
+              _phase != _ReadPhase.capturing &&
               _phase != _ReadPhase.processing &&
               _phase != _ReadPhase.error,
           statusLabel: _phase == _ReadPhase.error
               ? 'NO TEXT FOUND'
               : _phase == _ReadPhase.capturing
-                  ? 'CAPTURING'
-                  : _phase == _ReadPhase.processing
-                      ? 'READING'
-                      : 'SCANNING',
+              ? 'CAPTURING'
+              : _phase == _ReadPhase.processing
+              ? 'READING'
+              : 'SCANNING',
           statusIcon: _phase == _ReadPhase.error
               ? Icons.error_outline
               : _phase == _ReadPhase.capturing
-                  ? Icons.photo_camera_outlined
-                  : _phase == _ReadPhase.processing
-                      ? Icons.document_scanner_outlined
-                      : Icons.document_scanner_outlined,
+              ? Icons.photo_camera_outlined
+              : _phase == _ReadPhase.processing
+              ? Icons.document_scanner_outlined
+              : Icons.document_scanner_outlined,
           statusColor: _phase == _ReadPhase.error
               ? const Color(0xFFFF8A80)
               : const Color(0xFF4FC3F7),
@@ -1063,8 +1084,10 @@ final chunks = _chunkText(text);
               top: 14,
               left: 14,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(20),
@@ -1310,7 +1333,8 @@ class _ReadIntroTitleCard extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: 'VisionPath AI. Read text around you with intelligent camera '
+      label:
+          'VisionPath AI. Read text around you with intelligent camera '
           'assistance.',
       child: ExcludeSemantics(
         child: FadeTransition(
@@ -1336,11 +1360,7 @@ class _ReadIntroCardContent extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0B1424),
-            Color(0xFF14203F),
-            Color(0xFF1B2A5E),
-          ],
+          colors: [Color(0xFF0B1424), Color(0xFF14203F), Color(0xFF1B2A5E)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -1382,12 +1402,16 @@ class _ReadIntroCardContent extends StatelessWidget {
                 final bool narrow = cons.maxWidth < 300;
                 final double padH = narrow ? 20 : 28;
                 final double padV = short ? 14 : 20;
-                final double innerWidth =
-                    (cons.maxWidth - padH * 2).clamp(160.0, 420.0);
+                final double innerWidth = (cons.maxWidth - padH * 2).clamp(
+                  160.0,
+                  420.0,
+                );
 
                 return Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: padH,
+                    vertical: padV,
+                  ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: ConstrainedBox(
@@ -1409,10 +1433,7 @@ class _ReadIntroCardContent extends StatelessWidget {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(2),
                               gradient: const LinearGradient(
-                                colors: [
-                                  Color(0xFF2E7CF6),
-                                  Color(0xFF7C5BFF),
-                                ],
+                                colors: [Color(0xFF2E7CF6), Color(0xFF7C5BFF)],
                               ),
                             ),
                           ),
@@ -1643,10 +1664,7 @@ class _ReadGlowBlob extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.55),
-            color.withValues(alpha: 0.0),
-          ],
+          colors: [color.withValues(alpha: 0.55), color.withValues(alpha: 0.0)],
         ),
       ),
     );

@@ -5,9 +5,14 @@ plugins {
 }
 
 android {
+    androidResources.noCompress += "tflite"
     namespace = "com.example.visionpath"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    testOptions.unitTests.all {
+        it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -54,6 +59,9 @@ configurations.all {
 // The text-recognition plugin declares these optional scripts as compileOnly;
 // the app exposes them in OCR settings and must supply them at runtime.
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    implementation("com.google.ai.edge.litert:litert:2.1.5")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")

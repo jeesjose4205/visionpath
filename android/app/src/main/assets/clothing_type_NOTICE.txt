@@ -1,0 +1,6 @@
+Wargon Clothing Classifier by Wargon Innovation
+Source: https://huggingface.co/wargoninnovation/wargon-clothing-classifier
+Revision: 972befbd9a82cda03352239d813ff4959d2ccb4d
+Licensed under the Apache License, Version 2.0 (clothing_type_LICENSE.txt).
+VisionPath converted the checkpoint to LiteRT and quantized the dense kernels.
+

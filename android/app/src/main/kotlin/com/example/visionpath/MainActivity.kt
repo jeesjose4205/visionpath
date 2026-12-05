@@ -43,6 +43,7 @@ import java.util.function.Consumer
  * layer can never claim a call or message went out when it did not.
  */
 class MainActivity : FlutterActivity() {
+    private var clothing: ClothingClassifier? = null
 
     private companion object {
         const val CHANNEL = "com.example.visionpath/emergency"
@@ -146,6 +147,32 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        clothing = ClothingClassifier(assets, flutterEngine.dartExecutor.binaryMessenger)
+        val motion = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "visionpath/fall")
+        FallMonitorService.onCancelled = { motion.invokeMethod("cancelled", it) }
+        FallMonitorService.onEvent = { motion.invokeMethod("possibleFall", null) }
+        motion.setMethodCallHandler { call, reply ->
+            val service = Intent(this, FallMonitorService::class.java)
+            when (call.method) {
+                "enable" -> {
+                    val ready = FallMonitorService.available(this) && FallMonitorService.canNotify(this)
+                    val started = ready && runCatching {
+                        service.putExtra("sensitivity", call.argument<String>("sensitivity"))
+                        service.putExtra("allowAuto", call.argument<Boolean>("allowAuto") ?: false)
+                        service.putExtra("countdown", call.argument<Int>("countdown") ?: 30)
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                    }.isSuccess
+                    reply.success(started)
+                }
+                "disable" -> { stopService(service); FallMonitorService.consume(this); reply.success(null) }
+                "dispatchStatus" -> reply.success(FallSmsDispatch(this).details())
+                "status" -> reply.success(FallMonitorService.running)
+                "pending" -> reply.success(FallMonitorService.pending(this))
+                "claim" -> reply.success(FallMonitorService.claim(this, (call.arguments as Number).toLong()))
+                "consume" -> reply.success(FallMonitorService.consume(this))
+                else -> reply.notImplemented()
+            }
+        }
         // Registered for the whole activity lifetime rather than per send, so a
         // delivery report that arrives while the user is elsewhere still lands.
         registerSmsReportReceiver()
@@ -154,6 +181,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        FallMonitorService.onCancelled = null
+        FallMonitorService.onEvent = null
+        clothing?.close()
+        clothing = null
         stopAlertTone()
         // A pending send can no longer be answered once the engine is gone, so
         // reply "unconfirmed" rather than leaving Dart waiting forever.

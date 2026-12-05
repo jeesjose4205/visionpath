@@ -309,7 +309,7 @@ class VoiceService {
   Future<void> _initEngine() async {
     try {
       final FlutterTts engine = _tts ??= FlutterTts();
-      await engine.awaitSynthCompletion(true);
+      await engine.awaitSpeakCompletion(true);
       await engine.setLanguage(_language);
       await engine.setSpeechRate(_speechRate);
       await engine.setVolume(_volume);
@@ -356,6 +356,24 @@ class VoiceService {
     unawaited(_speak(message));
   }
 
+  /// Keep the shared microphone closed until this emergency prompt finishes.
+  Future<void> emergencyPrompt(String message) async {
+    if (!_enabled) return;
+    final generation = ++_speechGeneration;
+    await _ensureInitialized();
+    final engine = _tts;
+    if (engine == null || generation != _speechGeneration) return;
+    try {
+      await engine.stop();
+      await engine.awaitSpeakCompletion(true);
+      if (generation == _speechGeneration) {
+        await engine.speak(message).timeout(const Duration(seconds: 8));
+      }
+    } on TimeoutException {
+      if (generation == _speechGeneration) await engine.stop();
+    }
+  }
+
   /// Queue one complete sentence to be spoken after the current one finishes.
   ///
   /// Returns true when the sentence was queued, false when voice is off or the
@@ -367,6 +385,7 @@ class VoiceService {
     String? semanticKey,
     int priority = 0,
     DateTime? expiresAt,
+    void Function()? onSpoken,
   }) {
     if (!_enabled || _routineBlocked || !_settingsGateOpen) return false;
     final bool added = _speechQueue.add(
@@ -374,6 +393,7 @@ class VoiceService {
       semanticKey: semanticKey,
       priority: priority,
       expiresAt: expiresAt,
+      onSpoken: onSpoken,
     );
     if (added) unawaited(_pumpSpeechQueue());
     return added;
@@ -385,11 +405,13 @@ class VoiceService {
   /// running and still reported as speaking, so a press-and-hold waits for real
   /// silence before opening the microphone instead of talking over it. Use
   /// [stop] to cut speech off immediately.
+  void removePendingSpeech(String key) => _speechQueue.removePending(key);
+
   void clearSpeechQueue() => _speechQueue.clearPending();
 
   /// Play queued sentences one at a time, waiting for each to finish.
   ///
-  /// `_awaitSynthCompletion` is enabled during initialization, so
+  /// `awaitSpeakCompletion` is enabled during initialization, so
   /// `tts.speak()` resolves when synthesis is complete — the next sentence
   /// cannot start early, and no utterance is ever stopped mid-way. The
   /// `_pumping` guard is what prevents two async pumps from running at once,
@@ -423,8 +445,9 @@ class VoiceService {
         }
         final FlutterTts? tts = _tts;
         if (tts == null) {
+          _speechQueue.onActiveSpoken?.call();
           _speechQueue.finishCurrent();
-          break;
+          continue;
         }
 
         print('VOICE_QUEUE_SPEAK: $sentence');
@@ -439,6 +462,8 @@ class VoiceService {
         } catch (e) {
           print('VOICE_QUEUE_FAILED: $e');
         }
+        if (generation == _speechGeneration)
+          _speechQueue.onActiveSpoken?.call();
         _speechQueue.finishCurrent();
 
         if (generation != _speechGeneration) {

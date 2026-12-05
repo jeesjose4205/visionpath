@@ -1,0 +1,8 @@
+VisionPath fabric pattern classifier. MobileNetV2 0.35 ImageNet feature extractor
+from Keras Applications, with a new linear classification head trained on FingerCamera.
+Texture data credit: Alexander J. Medeiros, Lee Stearns, Leah Findlater,
+Chuan Chen and Jon E. Froehlich. Recognizing Clothing Colors and Visual
+Textures Using a Finger-Mounted Camera: An Initial Investigation. ASSETS 2017.
+https://github.com/lstearns86/clothing-pattern-dataset
+https://github.com/keras-team/keras-applications
+

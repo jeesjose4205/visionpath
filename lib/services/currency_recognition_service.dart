@@ -1,16 +1,20 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
-import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+import 'package:camera/camera.dart';
+
+import '../utils/portrait_rgba.dart';
+import 'item_appearance.dart';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../models/currency_recognition.dart';
 import 'currency_detector.dart';
-
-LetterboxedInput? _prepareCurrencyCrop(
-    (Uint8List, int, int, CurrencyCrop) input) =>
-    CurrencyDetector.preprocess(input.$1, input.$2, input.$3, crop: input.$4);
 
 /// How a classification model expects its pixel input to be scaled before
 /// inference.
@@ -137,19 +141,157 @@ class CurrencyInferenceResult {
   bool get isBusy => status == CurrencyInferenceStatus.busy;
 }
 
+typedef CurrencyFrameResult = (CurrencyInferenceResult, ItemAppearance?);
+
+CurrencyFrameResult describeCurrencyFrame(
+  CurrencyInferenceResult outcome,
+  Uint8List pixels,
+  int width,
+  int height,
+) {
+  if (outcome.recognition == null) return (outcome, null);
+  final box = outcome.detection;
+  final region = box == null
+      ? const Rect.fromLTRB(.15, .15, .85, .85)
+      : Rect.fromLTRB(box.left, box.top, box.right, box.bottom);
+  return (outcome, ItemAppearance.sample(pixels, width, height, region));
+}
+
 /// A detector model that loaded successfully, with everything inference needs.
 class _LoadedDetector {
-  _LoadedDetector({
-    required this.interpreter,
-    required this.isolate,
-    required this.detector,
-    required this.labelsAssumed,
-  });
-
+  _LoadedDetector(this.interpreter, this.detector, this.labelsAssumed);
   final Interpreter interpreter;
-  final IsolateInterpreter isolate;
   final CurrencyDetector detector;
   final bool labelsAssumed;
+  Isolate? _worker;
+  SendPort? _port;
+  Future<dynamic>? _exited;
+  Future<void> stopWorker() async {
+    _port = null;
+    _worker?.kill(priority: Isolate.immediate);
+    await _exited;
+    _worker = null;
+    _exited = null;
+  }
+
+  Future<CurrencyFrameResult> analyze(
+    Object source,
+    int width,
+    int height,
+    double threshold,
+    bool debug,
+  ) async {
+    final reply = ReceivePort();
+    try {
+      if (_port == null) {
+        final ready = ReceivePort(), exit = ReceivePort();
+        _exited = exit.first;
+        try {
+          _worker = await Isolate.spawn(_runCurrencyWorker, (
+            ready.sendPort,
+            interpreter.address,
+            detector,
+            labelsAssumed,
+          ), onExit: exit.sendPort);
+          _port =
+              await ready.first.timeout(const Duration(seconds: 8)) as SendPort;
+        } catch (_) {
+          if (_worker == null) {
+            exit.close();
+            _exited = null;
+          }
+          rethrow;
+        } finally {
+          ready.close();
+        }
+      }
+      _port!.send((reply.sendPort, source, width, height, threshold, debug));
+      return await reply.first.timeout(const Duration(seconds: 12))
+          as CurrencyFrameResult;
+    } catch (e) {
+      await stopWorker();
+      return (
+        CurrencyInferenceResult.inferenceError(
+          'Currency worker interrupted: $e',
+        ),
+        null,
+      );
+    } finally {
+      reply.close();
+    }
+  }
+}
+
+/// A live stream can search the next scale on the next fresh frame. Preserve
+/// the last productive scale through short blurs before sweeping the others.
+class _LiveCropSearch {
+  int fallback = 1, misses = 0;
+  bool tracking = false;
+  List<CurrencyCrop> select(List<CurrencyCrop> crops) {
+    if (crops.length < 2) return crops;
+    if (fallback >= crops.length) fallback = 1;
+    return [crops.first, crops[fallback]];
+  }
+
+  void found(int index) {
+    if (index > 0) fallback = index;
+    tracking = index > 0;
+    misses = 0;
+  }
+
+  void missed(int count) {
+    if (count < 2 || (tracking && ++misses < 3)) return;
+    tracking = false;
+    misses = 0;
+    fallback = fallback % (count - 1) + 1;
+  }
+}
+
+void _runCurrencyWorker((SendPort, int, CurrencyDetector, bool) config) {
+  final requests = ReceivePort();
+  final interpreter = Interpreter.fromAddress(config.$2, allocated: true);
+  config.$1.send(requests.sendPort);
+  final cropSearch = _LiveCropSearch();
+  requests.listen((dynamic data) {
+    final (reply, source, w, h, threshold, debug) =
+        data as (SendPort, Object, int, int, double, bool);
+    try {
+      final Uint8List pixels;
+      int width = w, height = h;
+      if (source is CameraImage) {
+        final frame = convertFrameToPortraitRgba(source, w);
+        if (frame == null) {
+          reply.send((
+            CurrencyInferenceResult.invalidInput('Invalid camera frame'),
+            null,
+          ));
+          return;
+        }
+        pixels = frame.rgba;
+        width = frame.width;
+        height = frame.height;
+      } else {
+        pixels = (source as TransferableTypedData).materialize().asUint8List();
+      }
+      final outcome = CurrencyRecognitionService._scan(
+        interpreter,
+        config.$3,
+        config.$4,
+        pixels,
+        width,
+        height,
+        threshold,
+        debug,
+        source is CameraImage ? cropSearch : null,
+      );
+      reply.send(describeCurrencyFrame(outcome, pixels, width, height));
+    } catch (e) {
+      reply.send((
+        CurrencyInferenceResult.inferenceError('Detector error: $e'),
+        null,
+      ));
+    }
+  });
 }
 
 /// On-device Indian **banknote** recognition for low-vision users.
@@ -300,7 +442,7 @@ class CurrencyRecognitionService {
   @visibleForTesting
   static Future<void> closeAll() async {
     try {
-      await _detector?.isolate.close();
+      await _detector?.stopWorker();
       _detector?.interpreter.close();
     } catch (e) {
       print('CURRENCY_MODEL_CLOSE_FAILED error=$e');
@@ -403,13 +545,7 @@ class CurrencyRecognitionService {
         'labelsAssumed=${labelsLoad.assumed}',
       );
 
-      final isolate = await IsolateInterpreter.create(address: interpreter.address);
-      return _LoadedDetector(
-        interpreter: interpreter,
-        isolate: isolate,
-        detector: detector,
-        labelsAssumed: labelsLoad.assumed,
-      );
+      return _LoadedDetector(interpreter, detector, labelsLoad.assumed);
     } catch (e) {
       _detectorLoadError = 'failed to load ($e)';
       return null;
@@ -483,6 +619,31 @@ class CurrencyRecognitionService {
     }
   }
 
+  Future<CurrencyFrameResult> analyzeCameraFrame(
+    CameraImage image,
+    int rotation,
+  ) async {
+    final model = _detector;
+    if (model == null)
+      return (
+        CurrencyInferenceResult.modelUnavailable('Banknote model unavailable'),
+        null,
+      );
+    if (_analysisInFlight) return (CurrencyInferenceResult.busy, null);
+    _analysisInFlight = true;
+    try {
+      return await model.analyze(
+        image,
+        rotation,
+        0,
+        threshold,
+        debugDiagnostics,
+      );
+    } finally {
+      _analysisInFlight = false;
+    }
+  }
+
   Future<CurrencyInferenceResult> _analyze(
     Uint8List rgba,
     int width,
@@ -508,10 +669,28 @@ class CurrencyRecognitionService {
       );
     }
 
-    final List<CurrencyCrop> crops = CurrencyDetector.centerCrops(
+    return (await loaded.analyze(
+      TransferableTypedData.fromList([rgba]),
       width,
       height,
-    );
+      threshold,
+      debugDiagnostics,
+    )).$1;
+  }
+
+  static CurrencyInferenceResult _scan(
+    Interpreter interpreter,
+    CurrencyDetector detector,
+    bool labelsAssumed,
+    Uint8List rgba,
+    int width,
+    int height,
+    double threshold,
+    bool debugDiagnostics,
+    _LiveCropSearch? liveSearch,
+  ) {
+    final allCrops = CurrencyDetector.centerCrops(width, height);
+    final crops = liveSearch?.select(allCrops) ?? allCrops;
     if (crops.isEmpty) {
       return CurrencyInferenceResult.invalidInput(
         'could not prepare detector input for ${width}x$height',
@@ -524,14 +703,17 @@ class CurrencyRecognitionService {
     CurrencyDetection? accepted;
     CurrencyDetection? bestBelowThreshold;
     for (final CurrencyCrop crop in crops) {
-      final LetterboxedInput? input = await compute(
-        _prepareCurrencyCrop, (rgba, width, height, crop),
+      final input = CurrencyDetector.preprocess(
+        rgba,
+        width,
+        height,
+        crop: crop,
       );
       if (input == null) continue;
 
       output.fillRange(0, output.length, 0);
       try {
-        await loaded.isolate.run(
+        interpreter.run(
           input.tensor.buffer.asUint8List(
             input.tensor.offsetInBytes,
             input.tensor.lengthInBytes,
@@ -543,13 +725,14 @@ class CurrencyRecognitionService {
         return CurrencyInferenceResult.inferenceError('inference failed: $e');
       }
 
-      final List<CurrencyDetection> detections = loaded.detector.decode(
+      final List<CurrencyDetection> detections = detector.decode(
         output,
         transform: input.transform,
       );
       if (debugDiagnostics) {
         _logDiagnostics(
-          loaded,
+          detector,
+          labelsAssumed,
           input.transform,
           output,
           detections,
@@ -562,6 +745,7 @@ class CurrencyRecognitionService {
 
       if (candidate.confidence >= threshold) {
         accepted = candidate;
+        liveSearch?.found(allCrops.indexOf(crop));
         if (debugDiagnostics) {
           print(
             'CURRENCY_DEBUG_ACCEPTED_CROP crop=$crop '
@@ -577,6 +761,7 @@ class CurrencyRecognitionService {
       }
     }
 
+    if (accepted == null) liveSearch?.missed(allCrops.length);
     final CurrencyDetection? best = accepted ?? bestBelowThreshold;
     if (best == null) {
       return const CurrencyInferenceResult.uncertain();
@@ -608,14 +793,15 @@ class CurrencyRecognitionService {
   /// filter would drop are still visible; exact-zero rows (the unused tail of
   /// the 300-row output) are excluded by that floor.
   static void _logDiagnostics(
-    _LoadedDetector model,
+    CurrencyDetector detector,
+    bool labelsAssumed,
     LetterboxTransform transform,
     Float32List output,
     List<CurrencyDetection> filtered,
     double threshold, {
     CurrencyCrop? crop,
   }) {
-    final List<CurrencyDetection> all = model.detector.decode(
+    final List<CurrencyDetection> all = detector.decode(
       output,
       transform: transform,
       confidenceThreshold: 1e-4,
@@ -629,7 +815,7 @@ class CurrencyRecognitionService {
       'input=${transform.inputSize} scale=${transform.scale.toStringAsFixed(4)} '
       'sourceLeft=${transform.sourceLeft} sourceTop=${transform.sourceTop} '
       'padX=${transform.padX} padY=${transform.padY} threshold=$threshold '
-      'labelsAssumed=${model.labelsAssumed}',
+      'labelsAssumed=$labelsAssumed',
     );
     print(
       'CURRENCY_DEBUG_CANDIDATES crop=${crop ?? 'full'} '

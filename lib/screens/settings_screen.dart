@@ -8,6 +8,7 @@ import 'about_screen.dart';
 import 'accessibility_settings_screen.dart';
 import 'detection_settings_screen.dart';
 import 'emergency_settings_screen.dart';
+import 'smart_assistance_settings_screen.dart';
 import 'familiar_face_settings_screen.dart';
 import 'general_settings_screen.dart';
 import 'navigation_settings_screen.dart';
@@ -159,6 +160,19 @@ class SettingsScreen extends StatelessWidget {
                             status: s.familiarFacesEnabled ? 'On' : 'Off',
                             target: FamiliarFaceSettingsScreen(),
                           ),
+                          _SettingRow(
+                            icon: Icons.checkroom, accent: Color(0xFF1769E0), bubble: Color(0xFFEEF5FF),
+                            title: 'Clothing Assistant', subtitle: 'Spoken clothing descriptions',
+                            semanticLabel: 'Clothing Assistant settings', target: SmartAssistanceSettingsScreen(),
+                          ),
+                          _SettingRow(
+                            icon: Icons.payments_outlined, accent: Color(0xFF1769E0), bubble: Color(0xFFEEF5FF),
+                            title: 'Currency and Money Counting', subtitle: 'Running total announcements',
+                            semanticLabel: 'Currency and Money Counting settings', target: SmartAssistanceSettingsScreen(money: true),
+                          ),
+                          _SettingRow(icon: Icons.sensors, accent: Color(0xFF1769E0), bubble: Color(0xFFEEF5FF),
+                            title: 'Fall Detection', subtitle: 'Motion monitoring and confirmation',
+                            semanticLabel: 'Fall Detection settings', target: FallDetectionSettingsScreen()),
                           _SettingRow(
                             icon: Icons.emergency_rounded,
                             accent: const Color(0xFFD02020),

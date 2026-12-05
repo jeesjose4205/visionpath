@@ -115,6 +115,10 @@ class CurrencyStabilityVerifier {
   }
 
   /// Drop the agreement streak without forgetting what was already announced.
+  void rearmForReplacement() => _announcedKey = null;
+
+  void interruptStreak() => _clearStreak();
+
   void _clearStreak() {
     _key = null;
     _agreements = 0;

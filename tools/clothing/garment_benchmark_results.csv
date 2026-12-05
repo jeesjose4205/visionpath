@@ -1,0 +1,669 @@
+system,split,photo,source_label,predicted_source_label,spoken_label,path,host_ms
+previous,benchmark,bfabcacd46568489e6ae0d4952ecccf9.jpg,trousers,,,legacy,2465.5
+previous,benchmark,c2d80480b743d45143725a5c223c16d9.jpg,skirt,dress,dress,legacy,2357.6
+previous,benchmark,d67ad10df9224b51361c9dfb18f5a9ef.jpg,trousers,,,legacy,2362.7
+previous,benchmark,2e783ef225f6afd2c16ceac5482d955c.jpg,top,,,legacy,1808.1
+previous,benchmark,c47f02a61808cde22c26d21fb035da83.jpg,dress,,,legacy,2431.6
+previous,benchmark,4454d33644695b5b14cffba84ceb8066.jpg,trousers,,,legacy,2341.1
+previous,benchmark,5fc499c60fc95671180347cf63b6f31a.jpg,top,,,legacy,2437.6
+previous,benchmark,790cc5b2e3f130e9f45cde050b74c055.jpg,shirt or blouse,,,legacy,1788.0
+previous,benchmark,c091531b2b5cb6a6c8ad2ce197d530f4.jpg,dress,dress,dress,legacy,1271.5
+previous,benchmark,7f7cbaa6ea88b24f0e81c06355b380dc.jpg,dress,dress,dress,legacy,1201.7
+previous,benchmark,6c8834c6e3dfa2b294971d118eb505e8.jpg,dress,,,legacy,2412.0
+previous,benchmark,76865174d4c6dd61ba58e6ed3413295f.jpg,dress,dress,dress,legacy,1319.3
+previous,benchmark,dad3059af72872890ea3be6112567861.jpg,dress,dress,dress,legacy,1280.5
+previous,benchmark,98bc03e3db325b0031a15378e3f1e7e8.jpg,dress,dress,dress,legacy,1254.2
+previous,benchmark,25fb92c0d8ca2d4d159bfcd674b484d8.jpg,top,,,legacy,2381.2
+previous,benchmark,9466c1ebff0cc438549ceae3e46a14f5.jpg,top,,,legacy,2420.9
+previous,benchmark,0544acba02e8776a56fde74f83633c21.jpg,jacket,,,legacy,2415.9
+previous,benchmark,473ca12a9a40ada656994abef67bf900.jpg,skirt,skirt,skirt,legacy,561.0
+previous,benchmark,2a191fe07d0c2f63c5192d7effcec0c1.jpg,dress,dress,dress,legacy,1272.6
+previous,benchmark,c0516e19209daa9918403bf876011f1a.jpg,dress,,,legacy,2412.5
+previous,benchmark,77e9eefca9b24d5d5b2ca7a43d1fc1ce.jpg,top,,,legacy,2396.2
+previous,benchmark,330629f6ea12a084fa484a2ae181d1ab.jpg,trousers,,,legacy,2402.8
+previous,benchmark,035b280e6bfd861226dbd2d1c8f89873.jpg,jacket,,,legacy,1848.9
+previous,benchmark,3fcfa9cf841c43da1cf40ff998939b21.jpg,dress,dress,dress,legacy,1208.7
+previous,benchmark,a2f2fb31d3d5ee496df28eb7c43304da.jpg,top,,,legacy,1826.9
+previous,benchmark,9edbd54a4c03d778b681d78f52a98fb2.jpg,top,,,legacy,1856.3
+previous,benchmark,1dffba470396e2e75841783f4584ed86.jpg,top,,,legacy,1841.8
+previous,benchmark,500b11585be57e3a6392ccca2b946872.jpg,skirt,skirt,skirt,legacy,1222.2
+previous,benchmark,517a8397f4b67050adbbb77fc38d94f3.jpg,skirt,,,legacy,2541.9
+previous,benchmark,3eb7a0ff606c78fe102f35a98f08573c.jpg,top,,,legacy,1840.2
+previous,benchmark,f34e07c4b4f56e31d7ccc19ad83de29b.jpg,trousers,trousers,trousers,legacy,1233.5
+previous,benchmark,c49c54015b966bc7220c18569088e5ea.jpg,trousers,,,legacy,1857.8
+previous,benchmark,9cd3cff73af684ecd82abd69080a7a2b.jpg,skirt,,,legacy,1822.7
+previous,benchmark,d36482dcef46afcfcb7d96013c0715c2.jpg,top,,,legacy,2559.3
+previous,benchmark,4e989be425f62825e162da25987cd683.jpg,trousers,,,legacy,2392.8
+previous,benchmark,72a138c47a27759553ebb2b2c1a94707.jpg,trousers,,,legacy,1789.9
+previous,benchmark,84a4f4463d6e730c24bc14c5db844e0f.jpg,skirt,,,legacy,1715.5
+previous,benchmark,d596ec2c155fd18bb532077bf035701f.jpg,trousers,,,legacy,1682.9
+previous,benchmark,0d8803f0181d1d5e0b8d55d886a40c3d.jpg,shirt or blouse,,,legacy,1722.7
+previous,benchmark,3c2ec192793fd46391289d2ba4527c09.jpg,skirt,,,legacy,2268.8
+previous,benchmark,8f691c0c5426690c44b91691db150c9c.jpg,shirt or blouse,,,legacy,1737.3
+previous,benchmark,fac06865b4cba1c6f61a48a75848b626.jpg,skirt,,,legacy,2272.0
+previous,benchmark,0c6cf79ffbf7f14a266d0f0f21219447.jpg,jacket,,,legacy,1734.6
+previous,benchmark,fcc71ab647c43d3bdae6ba5e9349464d.jpg,jacket,,,legacy,1841.4
+previous,benchmark,466e69961de78100fddae84c64fbf542.jpg,skirt,,,legacy,1723.0
+previous,benchmark,1133c832005b9620ab89eee82ba1c4a2.jpg,jacket,,,legacy,1722.3
+previous,benchmark,7fc8a54146a81b33f348f21ad07fa141.jpg,jacket,,,legacy,1714.6
+previous,benchmark,4aa6626a5183e3072b74ee07f75e07b6.jpg,trousers,,,legacy,1804.7
+previous,benchmark,3a87ce99efb87686869fdb390cc5ef0c.jpg,skirt,,,legacy,1717.0
+previous,benchmark,01d0251b5bc5a41f93c86042c56258d3.jpg,shirt or blouse,,,legacy,2252.7
+previous,benchmark,eb920929bad2610918b0ca9e8236d058.jpg,shirt or blouse,,,legacy,1697.3
+previous,benchmark,b56a57edff4230c68e1d4296cc345718.jpg,jacket,,,legacy,1706.4
+previous,benchmark,e712b9ad744015f1208a2b6eee27afcf.jpg,shirt or blouse,,,legacy,1716.2
+previous,benchmark,3a363533069e4150d6fd215abb73dd08.jpg,jacket,,,legacy,1716.5
+previous,benchmark,5048b43266b5bcda8b56e559bd845636.jpg,jacket,,,legacy,2308.8
+previous,benchmark,e91677348e11b75ee3ccdb9c8fd78032.jpg,jacket,,,legacy,1690.5
+previous,benchmark,634b8e06e0d3bc3b8258cdef7ea56251.jpg,shirt or blouse,,,legacy,1705.0
+previous,benchmark,8937a7dafd3f090901d5bda9aee1ccca.jpg,shirt or blouse,,,legacy,2243.7
+previous,benchmark,db754979155507a6528eeb152a0adaf9.jpg,shirt or blouse,,,legacy,1721.8
+previous,benchmark,a81789ee4548b9ea8aafde83cc5eaccc.jpg,shirt or blouse,,,legacy,1717.7
+previous,holdout,54b5226293d7cf8eabc1421062284a05.jpg,skirt,,,legacy,2311.6
+previous,holdout,38ce0a95a84489c35fc8f5e145205584.jpg,jacket,,,legacy,1719.6
+previous,holdout,c4495c86c19fedfdf2fefb74d43fdd6d.jpg,unknown,,,legacy,1728.4
+previous,holdout,d94ce4e0c5ce05803cf589dbcfa81d15.jpg,dress,dress,dress,legacy,1146.7
+previous,holdout,b18b32f6c5a2e6d494257521e752524e.jpg,top,,,legacy,2243.8
+previous,holdout,55cd7f4f81847745f62b4bc59df3df1f.jpg,coat,dress,dress,legacy,560.9
+previous,holdout,5ada94993430e73f1e6967d5ce2aecad.jpg,top,,,legacy,1681.8
+previous,holdout,cc8f9e9034b24e6ce636b6b4694ef261.jpg,shorts,,,legacy,1734.4
+previous,holdout,efd0bee7ed5502dcf4e482ddd63c7042.jpg,vest,,,legacy,1748.0
+previous,holdout,981fa1400f6240e4a3d5082b95b667a2.jpg,coat,,,legacy,1723.1
+previous,holdout,768acaf9c9e2b1230016fa2924ce42aa.jpg,unknown,,,legacy,1688.1
+previous,holdout,9606b2f07120decea19e5cfc6e003585.jpg,jacket,,,legacy,1756.8
+previous,holdout,f8e06447cc09b99b019e6115ac68d633.jpg,skirt,,,legacy,2252.2
+previous,holdout,e9394b022e6a183812ed55e48292048f.jpg,trousers,,,legacy,2243.7
+previous,holdout,3f18271f3f7d101e2f9a27b0b12b034b.jpg,trousers,trousers,trousers,legacy,1168.1
+previous,holdout,3a8a2d38d8e3d16b2ca9dff94be6e9ed.jpg,top,,,legacy,1715.1
+previous,holdout,558aa27776a2fb39d148328b7c818b60.jpg,unknown,,,legacy,1703.9
+previous,holdout,d941732e5b6c817f7981cf6831c103a0.jpg,jacket,,,legacy,1769.7
+previous,holdout,8623733272199d95726231fd6dcdc7bf.jpg,unknown,,,legacy,1723.0
+previous,holdout,ee8429febbbf2ceb90270629d0ae0850.jpg,dress,,,legacy,2220.5
+previous,holdout,8b0f9bec3b8c5793bf116e1e5e502072.jpg,shorts,,,legacy,1718.6
+previous,holdout,301550866f92b82ff7c831e6efdaf531.jpg,dress,,,legacy,2260.7
+previous,holdout,053888747fe4d05e64411e7454b10881.jpg,dress,,,legacy,2253.2
+previous,holdout,4326995f16fdd834b4d56c175fdb2f2d.jpg,unknown,,,legacy,1720.2
+previous,holdout,43b336366b1c4d87732c522242f7e966.jpg,dress,dress,dress,legacy,546.2
+previous,holdout,463c8ac180902e0814b6869716576eb5.jpg,dress,,,legacy,2287.9
+previous,holdout,906bc8a73ba1d28c2ae3793b54f57d20.jpg,trousers,,,legacy,2249.6
+previous,holdout,9ad95d2490271aec9728b86fee44ccfc.jpg,shirt or blouse,,,legacy,1751.5
+previous,holdout,8bdb5ea143c004026146f13b79935ba7.jpg,unknown,,,legacy,1750.5
+previous,holdout,09524f427576768e445b55a1975b9d7f.jpg,top,,,legacy,1705.4
+previous,holdout,e3f702de1a68d8039e2020cbcf7575d2.jpg,unknown,,,legacy,1724.1
+previous,holdout,26168da8556dab9641084df526c39ced.jpg,dress,,,legacy,2292.0
+previous,holdout,2dfddd4c026c5dfbcf2556557e6290cc.jpg,jacket,,,legacy,1739.0
+previous,holdout,84cb2045d51adaff87124e9dfb703c46.jpg,trousers,,,legacy,1744.9
+previous,holdout,1b8c03a610d653da2492f3c8235e36a5.jpg,unknown,,,legacy,1763.9
+previous,holdout,b9d34d7ecfc267888ad6eb0f20af3792.jpg,skirt,,,legacy,2242.9
+previous,holdout,8cca49fbcf6adea78b6fe875c06edf48.jpg,dress,,,legacy,2271.5
+previous,holdout,3023783645f6b5b3ddd20648231f85aa.jpg,unknown,,,legacy,1722.4
+previous,holdout,ef2f8ecfc123b4abde4e1441129384c2.jpg,dress,dress,dress,legacy,1150.0
+previous,holdout,fdcd3232350a031d96aae02b069b7f88.jpg,dress,,,legacy,2281.9
+previous,holdout,df079613f0d10e3e2778b0dba7809686.jpg,dress,dress,dress,legacy,1216.6
+previous,holdout,1b84aa501066599f1332ff4551d9a1b3.jpg,dress,,,legacy,2255.2
+previous,holdout,6350070620d5693afb9a6d58943381f2.jpg,unknown,,,legacy,1742.6
+previous,holdout,82d90f72c9745665b559a423f5e4e101.jpg,unknown,,,legacy,1716.7
+previous,holdout,fa9077a968d2fd593b3999aad7f54231.jpg,dress,dress,dress,legacy,1212.0
+previous,holdout,f90c231e3eab5e147368c77592b6a7f7.jpg,unknown,,,legacy,1752.7
+previous,holdout,9ad7fa911ef3602db892724c8cd679ee.jpg,dress,,,legacy,2268.6
+previous,holdout,f17fd9050a7d16a084f93c11b8506bb5.jpg,top,,,legacy,1711.0
+previous,holdout,f4ff8848ec3b50fc969666ee2662bff7.jpg,dress,dress,dress,legacy,1140.1
+previous,holdout,de8af016793ce1f2170e1ae785ed78ee.jpg,trousers,,,legacy,2291.7
+previous,holdout,706d1795327d056a2b9aac1428027966.jpg,unknown,,,legacy,1734.0
+previous,holdout,bafce6a94544af54357177ff7bbd7453.jpg,top,,,legacy,2345.5
+previous,holdout,28f3172e9e96bb17c1f9ec3697b175bc.jpg,unknown,,,legacy,1734.2
+previous,holdout,ad4eba200ce58dc412e938f25d2d3098.jpg,skirt,,,legacy,1711.1
+previous,holdout,ebe5e781a398df8c599047d5bf319c2e.jpg,dress,,,legacy,2269.6
+previous,holdout,627bfa841f072062e0cbeeff330787eb.jpg,unknown,,,legacy,1735.1
+previous,holdout,a5ec3cfe2bc9cfb48dea272edef4adeb.jpg,dress,dress,dress,legacy,1221.1
+previous,holdout,9741b2e57b9b0156a12b4cd50a7b895e.jpg,unknown,,,legacy,1765.9
+previous,holdout,c5e12ba6c5f039031bd14b4670d581c3.jpg,shorts,,,legacy,1726.8
+previous,holdout,a419c030ecf1f588302b7db62ee2bb21.jpg,unknown,,,legacy,1690.3
+previous,holdout,dae66883f57f31d10cc286784a042c35.jpg,dress,dress,dress,legacy,1139.5
+previous,holdout,5e9318c2b27f4b6894a5f98f92845bd8.jpg,jacket,,,legacy,1712.5
+previous,holdout,f26668b06a110a0066ed30209c418807.jpg,top,,,legacy,2283.4
+previous,holdout,e9e415310c10ee05c1ebbf0f013c9269.jpg,unknown,,,legacy,1722.7
+previous,holdout,42668f83c24465ba79d25eb2a8790050.jpg,shirt or blouse,,,legacy,1717.4
+previous,holdout,99182c4ad8ec61c657126e02fb09524b.jpg,coat,,,legacy,2255.2
+previous,holdout,42bd52d3882424b80d61a7e4f27f2529.jpg,trousers,trousers,trousers,legacy,1139.6
+previous,holdout,7f5cd5f13122b4bc95fe1a7bf0df56aa.jpg,trousers,,,legacy,1727.6
+previous,holdout,5c02879d04dacef50fe83f81243788df.jpg,shirt or blouse,,,legacy,1770.5
+previous,holdout,6804c0168b384deb92f498ba8ed5ca4a.jpg,top,,,legacy,2326.4
+previous,holdout,947ce93a6f64f79c5c29ef8e80abfe7b.jpg,top,,,legacy,1712.3
+previous,holdout,4f9742189256a459260eb22543154825.jpg,top,,,legacy,1724.2
+previous,holdout,9797ab044e643d98dce52db59e6625f7.jpg,shorts,,,legacy,1725.5
+previous,holdout,b110cb98c64f949796705e916be76c8e.jpg,jacket,,,legacy,1725.3
+previous,holdout,474d53c6c7a10c536cb49d55104211bf.jpg,trousers,,,legacy,2251.7
+previous,holdout,b817d1607defe277ab41e880ca1c6763.jpg,skirt,,,legacy,2239.8
+previous,holdout,7d9a766f0de2a8aab3004ac1bee9768f.jpg,top,,,legacy,2365.0
+previous,holdout,aa8e34255bae5532e3c45385009a8d9a.jpg,coat,,,legacy,1735.5
+previous,holdout,320930dcc25cc8552bba966eff2d06c4.jpg,trousers,,,legacy,1709.9
+previous,holdout,80b493e0dccaca4fcb11fe5d81c47e83.jpg,coat,,,legacy,2239.3
+previous,holdout,f7f6ae15cf7b430b2bfb95eff751232b.jpg,skirt,,,legacy,1752.6
+previous,holdout,f084bd0f4fe67b11b0e3a8a64db58e7f.jpg,shorts,,,legacy,1716.3
+previous,holdout,b360c19580caf49e561173fab54bfdb2.jpg,shirt or blouse,,,legacy,1716.8
+previous,holdout,112a9c9b9c7a97f3f632b2ec7fd064e5.jpg,jacket,,,legacy,1683.5
+previous,holdout,5c4ce383d7586b7babf9dc6ab79907bb.jpg,jacket,,,legacy,1747.1
+previous,holdout,201ed1164d3ebb6acaa419e5f8328368.jpg,trousers,,,legacy,1705.9
+previous,holdout,2bb3700b00be0b5dc63b73da24501546.jpg,trousers,,,legacy,1727.1
+previous,holdout,80206b9ade4e359369a5b9c6bbdf4321.jpg,top,,,legacy,1720.5
+previous,holdout,6b6582dc900f463d0fc31a95c3fbeb49.jpg,top,,,legacy,2305.5
+previous,holdout,c201083bb1f8b26dba075f380aa799bc.jpg,trousers,,,legacy,2250.8
+previous,holdout,dec4eb572fb1895c9e33373bfc1335b1.jpg,top,,,legacy,1721.6
+previous,holdout,db26dd4ab74b3f12041cc72ff6acb60d.jpg,top,,,legacy,2272.8
+previous,holdout,8075d3afc3d574f8cfd7c5400417d9fc.jpg,top,,,legacy,2317.5
+previous,holdout,02916664cd606bb5486353f200a475a3.jpg,trousers,,,legacy,1722.5
+previous,holdout,e18e46ee82d41e1a8bad90e817212331.jpg,top,,,legacy,1732.9
+previous,holdout,95bca399ad3d4296c61863dadc45c82e.jpg,top,dress,dress,legacy,2261.6
+previous,holdout,ae97534d312305c3b2ce4c956d54d3a9.jpg,skirt,,,legacy,2243.0
+previous,holdout,caa7c7b751d4acf2ef5a8aaf1896d3f0.jpg,vest,,,legacy,1721.9
+previous,holdout,6216b46eeada317d0fbac617c2f09a2f.jpg,coat,,,legacy,2284.5
+previous,holdout,025c44ff30ea619abd1b1bb2df58bb8b.jpg,shirt or blouse,,,legacy,1765.0
+previous,holdout,3bf082a96a03a1c8f75e1d1d0ebf42d2.jpg,shorts,,,legacy,2270.9
+previous,holdout,d820769755b90d8b834942d3f87a0439.jpg,skirt,skirt,skirt,legacy,539.1
+previous,holdout,c2c99badba75ede1d3612cfbd7aee9aa.jpg,trousers,,,legacy,2246.8
+previous,holdout,fd567ffad275955ac945eeeacc1fdac5.jpg,trousers,,,legacy,2235.8
+previous,holdout,7be5e15df33ddfd91374e7f3236b0933.jpg,trousers,,,legacy,1746.0
+previous,holdout,de699dedf1aade91f713ea59f187f74f.jpg,jacket,,,legacy,2275.8
+previous,holdout,badb9c0f2ba832076e6a6c52bf2e570a.jpg,coat,,,legacy,2339.8
+previous,holdout,06017096e7f209d3b23802f546830b40.jpg,shorts,,,legacy,1733.7
+previous,holdout,b3727cc1c8c81af2822bc1750c6d7b74.jpg,shorts,,,legacy,1718.1
+previous,holdout,ab23d0c1ccdadcac2da79af78298ea8d.jpg,trousers,,,legacy,2300.2
+previous,holdout,94351b1b66b1e37756eef9206883dd83.jpg,shorts,,,legacy,2305.8
+previous,holdout,c23406e7d038f1d5b46c900bf9e3e309.jpg,trousers,,,legacy,1722.8
+previous,holdout,6ff1187d58522da123a25c0e8354f29f.jpg,skirt,,,legacy,2282.4
+previous,holdout,6661e2aa125fb543f39193e0d8423720.jpg,coat,,,legacy,2306.4
+previous,holdout,2cf2e1a28edab787da3816136528c1aa.jpg,coat,,,legacy,2400.4
+previous,holdout,e2da13e8901b9733a8af384bf519762c.jpg,shirt or blouse,,,legacy,2295.5
+previous,holdout,62c2a58de9a97c754cde718fb409402e.jpg,vest,blazer,blazer,legacy,563.3
+previous,holdout,3b090c8c5228647a7c486ed9f1b14309.jpg,shirt or blouse,,,legacy,1719.5
+previous,holdout,b22ea58665d776f693c9f13635499460.jpg,coat,,,legacy,1681.4
+previous,holdout,7cec6c9dbd406032c6069f32381f2daa.jpg,shorts,,,legacy,1713.5
+previous,holdout,5dbc92d79e36f8af3824a776b28b97d0.jpg,skirt,,,legacy,2262.7
+previous,holdout,3c9745ee71fdc72c43f9baec5f9e27f0.jpg,jacket,,,legacy,1693.5
+previous,holdout,914d8db66c7d852b32df43fedfe1ed58.jpg,shirt or blouse,,,legacy,1704.4
+previous,holdout,c085fb2b093eeb52041884c9ea51cc65.jpg,skirt,dress,dress,legacy,1154.1
+previous,holdout,81d5078514e93327f0ef0461be35faa6.jpg,jacket,,,legacy,1662.6
+previous,holdout,a8769fb3b98cdcf3cfaef9dcd329a8d1.jpg,shorts,,,legacy,2213.6
+previous,holdout,1dc3829659f97c1cff867ef710ece470.jpg,skirt,,,legacy,1715.5
+previous,holdout,eba510e63e2da4c37277cec25cbd9772.jpg,shirt or blouse,,,legacy,1719.0
+previous,holdout,5c0eaf59c2eaf693980708f24a6b818a.jpg,jacket,,,legacy,1696.2
+previous,holdout,c20cd495aea72107c49299e4f957ef2b.jpg,jacket,,,legacy,1698.7
+previous,holdout,5335b8ea8a70be860bc310864bc7d8d1.jpg,jacket,,,legacy,1685.0
+previous,holdout,1f0d72ecd966170babc209b45abe8983.jpg,shorts,,,legacy,1719.5
+previous,holdout,d3288584fffb4caeb8a392304b09ce93.jpg,shorts,,,legacy,1697.4
+previous,holdout,f19900e56c52d4736c9ddf371d9181cc.jpg,skirt,,,legacy,1729.0
+previous,holdout,73565a1d1eab156d8d17f9f481d7d54e.jpg,skirt,,,legacy,2205.8
+previous,holdout,1c1b439e448879f805e8c827605ec96b.jpg,jacket,,,legacy,2244.5
+previous,holdout,b4f6d9c2696573ff0cfc05070d17b5b6.jpg,shirt or blouse,,,legacy,2207.6
+previous,holdout,0a45b6b033bf0077a15f484e98f3dbfe.jpg,shirt or blouse,,,legacy,1696.4
+previous,holdout,b2514d07946f182a890908a7ba436bd5.jpg,skirt,skirt,skirt,legacy,541.6
+previous,holdout,d7da3cf290a8f293ed39dff8ed1ef376.jpg,skirt,,,legacy,2211.8
+previous,holdout,7fbd864b06b76fda165ca6d60c5cf879.jpg,skirt,,,legacy,2228.3
+previous,holdout,bbd80ae0b10ae91b4f1f900484d36e8a.jpg,skirt,,,legacy,1712.6
+previous,holdout,841690826ff84fb6ca2f6ed238a6be77.jpg,shirt or blouse,,,legacy,2260.9
+previous,holdout,045db5fc067cb10b5d705c2afefa5966.jpg,shorts,,,legacy,1687.1
+previous,holdout,6c1cf70085fef21a41cb374e84bfd6c3.jpg,jacket,,,legacy,2297.1
+previous,holdout,97d77f8581dbbd6534ffd92e382b0700.jpg,shirt or blouse,,,legacy,1718.8
+previous,holdout,0309e132bc5fbc75f977005b2d4a79e3.jpg,coat,dress,dress,legacy,539.5
+previous,holdout,240bd00f12d515296843b780abb6ffc7.jpg,coat,,,legacy,2234.9
+previous,holdout,56de0257f498e65810f31c1bba98b058.jpg,shorts,,,legacy,1697.0
+previous,holdout,bd4c2ae0478c2162033a02216e394604.jpg,shirt or blouse,,,legacy,1677.5
+previous,holdout,ef9f506c8d4345edbb63f7fb54bb2cf5.jpg,shorts,,,legacy,1699.3
+previous,holdout,b75c28867e64db0d890e186710005eeb.jpg,coat,,,legacy,2248.2
+previous,holdout,acdf7a78a6d3f26fda1709834155ede2.jpg,jacket,,,legacy,2240.8
+previous,holdout,91eeab2f8925619cbcaae92a12d83bc8.jpg,coat,,,legacy,2262.0
+previous,holdout,f8ae096bdaa82b15d61981380993c560.jpg,coat,jacket,jacket,legacy,1671.6
+previous,holdout,6e2652e279a03035a8a0190ba461d247.jpg,vest,,,legacy,1697.7
+previous,holdout,32e566cd7c0388f44f1a09e10e2ac96c.jpg,vest,dress,dress,legacy,1153.3
+previous,holdout,f89405533537dc196ae40e5ec36b2b08.jpg,shorts,,,legacy,2246.1
+previous,holdout,67f807cdadb96ebc9e59beb2222e1d57.jpg,coat,,,legacy,2200.6
+previous,holdout,05418f9e1940094003b16deb58b3a01d.jpg,coat,,,legacy,1691.9
+previous,holdout,8d7cda12d54f825d1074ec6591264e80.jpg,coat,,,legacy,1714.3
+previous,holdout,6612b7476f511c5cd1eb1086f2b7ba39.jpg,shorts,,,legacy,1719.2
+previous,holdout,8248793dfb50ff3c8209cd0e44ddf9bf.jpg,shirt or blouse,,,legacy,1684.4
+previous,holdout,22cdabf1fc70b949b8bd3a37d93ecf05.jpg,jacket,,,legacy,2242.3
+previous,holdout,0301f50a3cd73f13cd9e1125d8ef38bd.jpg,shirt or blouse,,,legacy,1681.8
+previous,holdout,d14c29b741ec264a1bc7ea1918898a99.jpg,shirt or blouse,,,legacy,1708.9
+previous,holdout,ce25fc2ea56c29c024e96686099373b5.jpg,shirt or blouse,,,legacy,2247.4
+previous,holdout,33a3fc04da3b454d27f5fdc5e8bb0f53.jpg,cardigan,,,legacy,1732.6
+previous,holdout,59972d4827e58fd77ceac9dd7f0b42c7.jpg,vest,,,legacy,2242.2
+previous,holdout,0d25b761d9b146cfa820b2a7364b5bf7.jpg,sweater,jacket,jacket,legacy,544.0
+previous,holdout,a1678fa388b815b80f71ac94878eef47.jpg,sweater,,,legacy,2267.7
+previous,holdout,a07d21ff7436ded273fe71af64d05baf.jpg,sweater,,,legacy,1686.8
+previous,holdout,32227cade6d3646824f9c0f3fa9dc9e7.jpg,cardigan,,,legacy,2223.1
+previous,holdout,aa95964ff3b249168fcda1504434d04b.jpg,cardigan,,,legacy,1739.5
+previous,holdout,5d7f5a1b4d12d8931d03c3e7e1060689.jpg,sweater,,,legacy,2265.6
+previous,holdout,858f141535ac0b2aeef9278577da78b6.jpg,cardigan,,,legacy,1690.1
+previous,holdout,9be97731b91f50cb1fabfa8d6d1bf441.jpg,vest,,,legacy,2227.8
+previous,holdout,6375bd30773a17a141a35eb4df0e4e16.jpg,vest,,,legacy,2235.3
+previous,holdout,e1f4adf88b71b15a4aaa6a32c6fa0d4a.jpg,vest,,,legacy,2231.8
+previous,holdout,1ca6fb4b937bb1f34797d3315266a546.jpg,vest,,,legacy,1731.8
+previous,holdout,f4c8049f436b7edcb26c01d3219e14c2.jpg,vest,,,legacy,2234.9
+previous,holdout,56e5e99c58d6d12337e92e6a73f3c8d5.jpg,vest,,,legacy,2230.6
+previous,holdout,8e87687c1064403a1cd1500b516a7ad8.jpg,sweater,,,legacy,1707.0
+previous,holdout,871b1533f5ecd9f4de3d7942ab3dfcc1.jpg,sweater,,,legacy,1700.0
+previous,holdout,54cc806a05ebd88048485d929f91fe7c.jpg,sweater,,,legacy,1695.6
+previous,holdout,9947f3f56aa4fab3b07bca98b09d7bfe.jpg,vest,,,legacy,1694.5
+previous,holdout,9ac4f47132fe867a5bef9e999fe562fd.jpg,sweater,,,legacy,1715.0
+previous,holdout,fd860a8100f35a28da87cec4c565ecdd.jpg,sweater,,,legacy,1667.6
+previous,holdout,8dd3fc43988364a48cd559387c10e029.jpg,vest,,,legacy,1678.2
+previous,holdout,7e726464437432e79c18a5dba42562f8.jpg,cardigan,dress,dress,legacy,524.1
+previous,holdout,c080362228fa5ea2bd57f38ab6f950e2.jpg,vest,,,legacy,2223.7
+previous,holdout,20cce77f20aada8462856157a7957d8f.jpg,cardigan,,,legacy,1746.6
+previous,holdout,a3f881917b1e3e8875dfe97f9ae98bee.jpg,sweater,,,legacy,2236.7
+previous,holdout,065fd62a332e15121c5f8713a5bc6bbc.jpg,cardigan,,,legacy,1701.3
+previous,holdout,6096b12d8fc996b65b4b9947b18502ca.jpg,vest,,,legacy,1678.2
+previous,holdout,4dc413ef5a47c5da696ba2f72835e6ed.jpg,sweater,,,legacy,1659.4
+previous,holdout,d15a9ee27ee2180fee5ba2447d6c7939.jpg,sweater,,,legacy,1693.2
+previous,holdout,dd705f8d03d3937ebce0f547737b5bb1.jpg,sweater,,,legacy,1709.6
+previous,holdout,33a7c42db78149d76d89e444a3a3ee8b.jpg,vest,,,legacy,1693.8
+previous,holdout,21dd915650694b8a5b17aa9e442bb079.jpg,sweater,,,legacy,1753.0
+previous,holdout,05af199570c00b817102c3cb6834a6e4.jpg,sweater,,,legacy,1739.9
+previous,holdout,563f37df673fa80cfc369fbcf4a9869a.jpg,cardigan,dress,dress,legacy,1154.6
+previous,catalogue,product-162.webp,dress,dress,dress,legacy,549.6
+previous,catalogue,product-163.webp,dress,dress,dress,legacy,544.0
+previous,catalogue,product-164.webp,dress,dress,dress,legacy,1696.8
+previous,catalogue,product-165.webp,dress,dress,dress,legacy,528.0
+previous,catalogue,product-166.webp,dress,dress,dress,legacy,520.2
+previous,catalogue,product-177.webp,dress,dress,dress,legacy,538.5
+previous,catalogue,product-180.webp,dress,dress,dress,legacy,527.2
+previous,catalogue,product-84.webp,T-shirt,T-shirt,T-shirt,legacy,541.6
+previous,catalogue,product-85.webp,shirt,shirt,shirt,legacy,531.6
+previous,catalogue,product-86.webp,shirt,,,legacy,1664.7
+previous,catalogue,product-87.webp,shirt,shirt,shirt,legacy,558.2
+previous,catalogue,shirt.webp,shirt,shirt,shirt,legacy,527.0
+updated,benchmark,bfabcacd46568489e6ae0d4952ecccf9.jpg,trousers,,,fallback,2301.2
+updated,dark,bfabcacd46568489e6ae0d4952ecccf9.jpg,trousers,,,exposure,11.0
+updated,occluded,bfabcacd46568489e6ae0d4952ecccf9.jpg,trousers,,,fallback,1718.4
+updated,benchmark,c2d80480b743d45143725a5c223c16d9.jpg,skirt,dress,dress,fallback,2256.7
+updated,dark,c2d80480b743d45143725a5c223c16d9.jpg,skirt,,,exposure,12.2
+updated,occluded,c2d80480b743d45143725a5c223c16d9.jpg,skirt,,,fallback,1759.7
+updated,benchmark,d67ad10df9224b51361c9dfb18f5a9ef.jpg,trousers,,,fallback,2269.0
+updated,dark,d67ad10df9224b51361c9dfb18f5a9ef.jpg,trousers,,,exposure,11.3
+updated,occluded,d67ad10df9224b51361c9dfb18f5a9ef.jpg,trousers,,,fallback,1737.2
+updated,benchmark,2e783ef225f6afd2c16ceac5482d955c.jpg,top,,,fallback,1737.4
+updated,dark,2e783ef225f6afd2c16ceac5482d955c.jpg,top,,,exposure,10.2
+updated,occluded,2e783ef225f6afd2c16ceac5482d955c.jpg,top,,,fallback,1730.3
+updated,benchmark,c47f02a61808cde22c26d21fb035da83.jpg,dress,dress,dress,fallback,1195.8
+updated,dark,c47f02a61808cde22c26d21fb035da83.jpg,dress,,,exposure,11.6
+updated,occluded,c47f02a61808cde22c26d21fb035da83.jpg,dress,,,fallback,1713.5
+updated,benchmark,4454d33644695b5b14cffba84ceb8066.jpg,trousers,,,fallback,2235.7
+updated,dark,4454d33644695b5b14cffba84ceb8066.jpg,trousers,,,exposure,11.5
+updated,occluded,4454d33644695b5b14cffba84ceb8066.jpg,trousers,,,other,53.4
+updated,benchmark,5fc499c60fc95671180347cf63b6f31a.jpg,top,top,top,fallback,1230.2
+updated,dark,5fc499c60fc95671180347cf63b6f31a.jpg,top,,,exposure,10.5
+updated,occluded,5fc499c60fc95671180347cf63b6f31a.jpg,top,,,fallback,1743.2
+updated,benchmark,790cc5b2e3f130e9f45cde050b74c055.jpg,shirt or blouse,,,fallback,1726.5
+updated,dark,790cc5b2e3f130e9f45cde050b74c055.jpg,shirt or blouse,,,exposure,9.5
+updated,occluded,790cc5b2e3f130e9f45cde050b74c055.jpg,shirt or blouse,,,fallback,1723.9
+updated,benchmark,c091531b2b5cb6a6c8ad2ce197d530f4.jpg,dress,dress,dress,fallback,1230.5
+updated,dark,c091531b2b5cb6a6c8ad2ce197d530f4.jpg,dress,,,exposure,12.3
+updated,occluded,c091531b2b5cb6a6c8ad2ce197d530f4.jpg,dress,,,fallback,1756.7
+updated,benchmark,7f7cbaa6ea88b24f0e81c06355b380dc.jpg,dress,dress,dress,fallback,1215.9
+updated,dark,7f7cbaa6ea88b24f0e81c06355b380dc.jpg,dress,,,exposure,11.9
+updated,occluded,7f7cbaa6ea88b24f0e81c06355b380dc.jpg,dress,,,fallback,1788.9
+updated,benchmark,6c8834c6e3dfa2b294971d118eb505e8.jpg,dress,,,fallback,2316.5
+updated,dark,6c8834c6e3dfa2b294971d118eb505e8.jpg,dress,,,exposure,11.9
+updated,occluded,6c8834c6e3dfa2b294971d118eb505e8.jpg,dress,,,fallback,1760.6
+updated,benchmark,76865174d4c6dd61ba58e6ed3413295f.jpg,dress,dress,dress,fallback,1196.5
+updated,dark,76865174d4c6dd61ba58e6ed3413295f.jpg,dress,,,exposure,11.2
+updated,occluded,76865174d4c6dd61ba58e6ed3413295f.jpg,dress,,,fallback,2305.3
+updated,benchmark,dad3059af72872890ea3be6112567861.jpg,dress,dress,dress,fallback,1190.4
+updated,dark,dad3059af72872890ea3be6112567861.jpg,dress,,,exposure,12.3
+updated,occluded,dad3059af72872890ea3be6112567861.jpg,dress,,,fallback,2287.6
+updated,benchmark,98bc03e3db325b0031a15378e3f1e7e8.jpg,dress,dress,dress,fallback,1179.4
+updated,dark,98bc03e3db325b0031a15378e3f1e7e8.jpg,dress,,,exposure,11.5
+updated,occluded,98bc03e3db325b0031a15378e3f1e7e8.jpg,dress,dress,dress,fallback,1172.6
+updated,benchmark,25fb92c0d8ca2d4d159bfcd674b484d8.jpg,top,,,fallback,2265.1
+updated,dark,25fb92c0d8ca2d4d159bfcd674b484d8.jpg,top,,,exposure,11.5
+updated,occluded,25fb92c0d8ca2d4d159bfcd674b484d8.jpg,top,,,fallback,1801.3
+updated,benchmark,9466c1ebff0cc438549ceae3e46a14f5.jpg,top,,,fallback,2270.0
+updated,dark,9466c1ebff0cc438549ceae3e46a14f5.jpg,top,,,exposure,10.9
+updated,occluded,9466c1ebff0cc438549ceae3e46a14f5.jpg,top,,,fallback,2248.5
+updated,benchmark,0544acba02e8776a56fde74f83633c21.jpg,jacket,,,fallback,2249.5
+updated,dark,0544acba02e8776a56fde74f83633c21.jpg,jacket,,,exposure,10.1
+updated,occluded,0544acba02e8776a56fde74f83633c21.jpg,jacket,,,fallback,1718.6
+updated,benchmark,473ca12a9a40ada656994abef67bf900.jpg,skirt,skirt,skirt,fallback,586.7
+updated,dark,473ca12a9a40ada656994abef67bf900.jpg,skirt,,,exposure,10.5
+updated,occluded,473ca12a9a40ada656994abef67bf900.jpg,skirt,,,fallback,1739.2
+updated,benchmark,2a191fe07d0c2f63c5192d7effcec0c1.jpg,dress,dress,dress,fallback,1187.7
+updated,dark,2a191fe07d0c2f63c5192d7effcec0c1.jpg,dress,,,exposure,11.7
+updated,occluded,2a191fe07d0c2f63c5192d7effcec0c1.jpg,dress,,,fallback,1718.5
+updated,benchmark,c0516e19209daa9918403bf876011f1a.jpg,dress,,,fallback,2271.1
+updated,dark,c0516e19209daa9918403bf876011f1a.jpg,dress,,,exposure,11.5
+updated,occluded,c0516e19209daa9918403bf876011f1a.jpg,dress,,,fallback,2265.9
+updated,benchmark,77e9eefca9b24d5d5b2ca7a43d1fc1ce.jpg,top,,,fallback,2564.5
+updated,dark,77e9eefca9b24d5d5b2ca7a43d1fc1ce.jpg,top,,,exposure,13.1
+updated,occluded,77e9eefca9b24d5d5b2ca7a43d1fc1ce.jpg,top,,,fallback,1798.5
+updated,benchmark,330629f6ea12a084fa484a2ae181d1ab.jpg,trousers,,,fallback,2722.1
+updated,dark,330629f6ea12a084fa484a2ae181d1ab.jpg,trousers,,,exposure,11.0
+updated,occluded,330629f6ea12a084fa484a2ae181d1ab.jpg,trousers,,,other,53.1
+updated,benchmark,035b280e6bfd861226dbd2d1c8f89873.jpg,jacket,,,fallback,1700.0
+updated,dark,035b280e6bfd861226dbd2d1c8f89873.jpg,jacket,,,exposure,11.5
+updated,occluded,035b280e6bfd861226dbd2d1c8f89873.jpg,jacket,,,fallback,1714.4
+updated,benchmark,3fcfa9cf841c43da1cf40ff998939b21.jpg,dress,dress,dress,fallback,1177.8
+updated,dark,3fcfa9cf841c43da1cf40ff998939b21.jpg,dress,,,exposure,11.7
+updated,occluded,3fcfa9cf841c43da1cf40ff998939b21.jpg,dress,,,fallback,2264.3
+updated,benchmark,a2f2fb31d3d5ee496df28eb7c43304da.jpg,top,,,fallback,1717.2
+updated,dark,a2f2fb31d3d5ee496df28eb7c43304da.jpg,top,,,exposure,10.0
+updated,occluded,a2f2fb31d3d5ee496df28eb7c43304da.jpg,top,,,fallback,1723.9
+updated,benchmark,9edbd54a4c03d778b681d78f52a98fb2.jpg,top,,,fallback,1708.3
+updated,dark,9edbd54a4c03d778b681d78f52a98fb2.jpg,top,,,exposure,11.5
+updated,occluded,9edbd54a4c03d778b681d78f52a98fb2.jpg,top,,,fallback,1712.0
+updated,benchmark,1dffba470396e2e75841783f4584ed86.jpg,top,,,fallback,1766.8
+updated,dark,1dffba470396e2e75841783f4584ed86.jpg,top,,,exposure,11.9
+updated,occluded,1dffba470396e2e75841783f4584ed86.jpg,top,,,fallback,1723.9
+updated,benchmark,500b11585be57e3a6392ccca2b946872.jpg,skirt,skirt,skirt,fallback,1217.8
+updated,dark,500b11585be57e3a6392ccca2b946872.jpg,skirt,,,exposure,11.5
+updated,occluded,500b11585be57e3a6392ccca2b946872.jpg,skirt,,,fallback,1738.7
+updated,benchmark,517a8397f4b67050adbbb77fc38d94f3.jpg,skirt,,,fallback,2262.5
+updated,dark,517a8397f4b67050adbbb77fc38d94f3.jpg,skirt,,,exposure,8.7
+updated,occluded,517a8397f4b67050adbbb77fc38d94f3.jpg,skirt,,,fallback,2275.0
+updated,benchmark,3eb7a0ff606c78fe102f35a98f08573c.jpg,top,,,fallback,1749.7
+updated,dark,3eb7a0ff606c78fe102f35a98f08573c.jpg,top,,,exposure,10.1
+updated,occluded,3eb7a0ff606c78fe102f35a98f08573c.jpg,top,,,fallback,1759.7
+updated,benchmark,f34e07c4b4f56e31d7ccc19ad83de29b.jpg,trousers,trousers,trousers,fallback,1208.5
+updated,dark,f34e07c4b4f56e31d7ccc19ad83de29b.jpg,trousers,,,exposure,11.6
+updated,occluded,f34e07c4b4f56e31d7ccc19ad83de29b.jpg,trousers,,,other,48.8
+updated,benchmark,c49c54015b966bc7220c18569088e5ea.jpg,trousers,,,fallback,1735.5
+updated,dark,c49c54015b966bc7220c18569088e5ea.jpg,trousers,,,exposure,11.2
+updated,occluded,c49c54015b966bc7220c18569088e5ea.jpg,trousers,,,fallback,1739.8
+updated,benchmark,9cd3cff73af684ecd82abd69080a7a2b.jpg,skirt,,,fallback,1732.3
+updated,dark,9cd3cff73af684ecd82abd69080a7a2b.jpg,skirt,,,exposure,11.5
+updated,occluded,9cd3cff73af684ecd82abd69080a7a2b.jpg,skirt,,,fallback,2290.1
+updated,benchmark,d36482dcef46afcfcb7d96013c0715c2.jpg,top,,,fallback,2281.1
+updated,dark,d36482dcef46afcfcb7d96013c0715c2.jpg,top,,,exposure,12.1
+updated,occluded,d36482dcef46afcfcb7d96013c0715c2.jpg,top,,,fallback,2302.4
+updated,benchmark,4e989be425f62825e162da25987cd683.jpg,trousers,,,fallback,2261.2
+updated,dark,4e989be425f62825e162da25987cd683.jpg,trousers,,,exposure,11.6
+updated,occluded,4e989be425f62825e162da25987cd683.jpg,trousers,,,fallback,1742.4
+updated,benchmark,72a138c47a27759553ebb2b2c1a94707.jpg,trousers,,,fallback,1753.1
+updated,dark,72a138c47a27759553ebb2b2c1a94707.jpg,trousers,,,exposure,12.1
+updated,occluded,72a138c47a27759553ebb2b2c1a94707.jpg,trousers,,,fallback,1742.3
+updated,benchmark,84a4f4463d6e730c24bc14c5db844e0f.jpg,skirt,,,fallback,1736.5
+updated,dark,84a4f4463d6e730c24bc14c5db844e0f.jpg,skirt,,,exposure,9.8
+updated,occluded,84a4f4463d6e730c24bc14c5db844e0f.jpg,skirt,,,fallback,1719.4
+updated,benchmark,d596ec2c155fd18bb532077bf035701f.jpg,trousers,,,fallback,1707.4
+updated,dark,d596ec2c155fd18bb532077bf035701f.jpg,trousers,,,exposure,11.1
+updated,occluded,d596ec2c155fd18bb532077bf035701f.jpg,trousers,,,fallback,1747.5
+updated,benchmark,0d8803f0181d1d5e0b8d55d886a40c3d.jpg,shirt or blouse,,,fallback,1740.7
+updated,dark,0d8803f0181d1d5e0b8d55d886a40c3d.jpg,shirt or blouse,,,exposure,10.9
+updated,occluded,0d8803f0181d1d5e0b8d55d886a40c3d.jpg,shirt or blouse,,,fallback,1740.4
+updated,benchmark,3c2ec192793fd46391289d2ba4527c09.jpg,skirt,,,fallback,2251.5
+updated,dark,3c2ec192793fd46391289d2ba4527c09.jpg,skirt,,,exposure,10.4
+updated,occluded,3c2ec192793fd46391289d2ba4527c09.jpg,skirt,,,fallback,1725.1
+updated,benchmark,8f691c0c5426690c44b91691db150c9c.jpg,shirt or blouse,,,fallback,1805.0
+updated,dark,8f691c0c5426690c44b91691db150c9c.jpg,shirt or blouse,,,exposure,14.2
+updated,occluded,8f691c0c5426690c44b91691db150c9c.jpg,shirt or blouse,,,fallback,1780.3
+updated,benchmark,fac06865b4cba1c6f61a48a75848b626.jpg,skirt,,,fallback,2263.4
+updated,dark,fac06865b4cba1c6f61a48a75848b626.jpg,skirt,,,exposure,11.9
+updated,occluded,fac06865b4cba1c6f61a48a75848b626.jpg,skirt,,,fallback,1740.7
+updated,benchmark,0c6cf79ffbf7f14a266d0f0f21219447.jpg,jacket,,,fallback,1733.8
+updated,dark,0c6cf79ffbf7f14a266d0f0f21219447.jpg,jacket,,,exposure,11.1
+updated,occluded,0c6cf79ffbf7f14a266d0f0f21219447.jpg,jacket,,,fallback,1724.4
+updated,benchmark,fcc71ab647c43d3bdae6ba5e9349464d.jpg,jacket,,,fallback,1726.7
+updated,dark,fcc71ab647c43d3bdae6ba5e9349464d.jpg,jacket,,,exposure,11.2
+updated,occluded,fcc71ab647c43d3bdae6ba5e9349464d.jpg,jacket,,,fallback,1745.0
+updated,benchmark,466e69961de78100fddae84c64fbf542.jpg,skirt,,,fallback,1757.8
+updated,dark,466e69961de78100fddae84c64fbf542.jpg,skirt,,,exposure,10.9
+updated,occluded,466e69961de78100fddae84c64fbf542.jpg,skirt,,,fallback,1713.5
+updated,benchmark,1133c832005b9620ab89eee82ba1c4a2.jpg,jacket,,,fallback,1716.6
+updated,dark,1133c832005b9620ab89eee82ba1c4a2.jpg,jacket,,,exposure,12.0
+updated,occluded,1133c832005b9620ab89eee82ba1c4a2.jpg,jacket,,,fallback,1734.1
+updated,benchmark,7fc8a54146a81b33f348f21ad07fa141.jpg,jacket,,,fallback,1785.8
+updated,dark,7fc8a54146a81b33f348f21ad07fa141.jpg,jacket,,,exposure,12.3
+updated,occluded,7fc8a54146a81b33f348f21ad07fa141.jpg,jacket,,,fallback,1802.8
+updated,benchmark,4aa6626a5183e3072b74ee07f75e07b6.jpg,trousers,,,fallback,1631.2
+updated,dark,4aa6626a5183e3072b74ee07f75e07b6.jpg,trousers,,,exposure,11.6
+updated,occluded,4aa6626a5183e3072b74ee07f75e07b6.jpg,trousers,,,fallback,2320.0
+updated,benchmark,3a87ce99efb87686869fdb390cc5ef0c.jpg,skirt,,,fallback,1758.8
+updated,dark,3a87ce99efb87686869fdb390cc5ef0c.jpg,skirt,,,exposure,10.1
+updated,occluded,3a87ce99efb87686869fdb390cc5ef0c.jpg,skirt,,,fallback,1735.3
+updated,benchmark,01d0251b5bc5a41f93c86042c56258d3.jpg,shirt or blouse,,,fallback,2274.8
+updated,dark,01d0251b5bc5a41f93c86042c56258d3.jpg,shirt or blouse,,,exposure,11.4
+updated,occluded,01d0251b5bc5a41f93c86042c56258d3.jpg,shirt or blouse,,,fallback,1718.7
+updated,benchmark,eb920929bad2610918b0ca9e8236d058.jpg,shirt or blouse,,,fallback,1510.1
+updated,dark,eb920929bad2610918b0ca9e8236d058.jpg,shirt or blouse,,,exposure,11.1
+updated,occluded,eb920929bad2610918b0ca9e8236d058.jpg,shirt or blouse,,,fallback,1450.7
+updated,benchmark,b56a57edff4230c68e1d4296cc345718.jpg,jacket,,,fallback,1494.6
+updated,dark,b56a57edff4230c68e1d4296cc345718.jpg,jacket,,,exposure,14.0
+updated,occluded,b56a57edff4230c68e1d4296cc345718.jpg,jacket,,,fallback,1737.2
+updated,benchmark,e712b9ad744015f1208a2b6eee27afcf.jpg,shirt or blouse,,,fallback,1717.1
+updated,dark,e712b9ad744015f1208a2b6eee27afcf.jpg,shirt or blouse,,,exposure,10.5
+updated,occluded,e712b9ad744015f1208a2b6eee27afcf.jpg,shirt or blouse,,,fallback,1649.8
+updated,benchmark,3a363533069e4150d6fd215abb73dd08.jpg,jacket,,,fallback,1845.9
+updated,dark,3a363533069e4150d6fd215abb73dd08.jpg,jacket,,,exposure,13.0
+updated,occluded,3a363533069e4150d6fd215abb73dd08.jpg,jacket,,,fallback,1730.4
+updated,benchmark,5048b43266b5bcda8b56e559bd845636.jpg,jacket,,,fallback,2176.6
+updated,dark,5048b43266b5bcda8b56e559bd845636.jpg,jacket,,,exposure,10.7
+updated,occluded,5048b43266b5bcda8b56e559bd845636.jpg,jacket,,,fallback,1746.8
+updated,benchmark,e91677348e11b75ee3ccdb9c8fd78032.jpg,jacket,,,fallback,2511.7
+updated,dark,e91677348e11b75ee3ccdb9c8fd78032.jpg,jacket,,,exposure,9.5
+updated,occluded,e91677348e11b75ee3ccdb9c8fd78032.jpg,jacket,,,fallback,1496.3
+updated,benchmark,634b8e06e0d3bc3b8258cdef7ea56251.jpg,shirt or blouse,,,other,54.5
+updated,dark,634b8e06e0d3bc3b8258cdef7ea56251.jpg,shirt or blouse,,,exposure,11.2
+updated,occluded,634b8e06e0d3bc3b8258cdef7ea56251.jpg,shirt or blouse,,,other,49.3
+updated,benchmark,8937a7dafd3f090901d5bda9aee1ccca.jpg,shirt or blouse,,,fallback,2397.2
+updated,dark,8937a7dafd3f090901d5bda9aee1ccca.jpg,shirt or blouse,,,exposure,13.0
+updated,occluded,8937a7dafd3f090901d5bda9aee1ccca.jpg,shirt or blouse,,,fallback,1744.8
+updated,benchmark,db754979155507a6528eeb152a0adaf9.jpg,shirt or blouse,,,fallback,1754.3
+updated,dark,db754979155507a6528eeb152a0adaf9.jpg,shirt or blouse,,,exposure,12.7
+updated,occluded,db754979155507a6528eeb152a0adaf9.jpg,shirt or blouse,,,fallback,1684.8
+updated,benchmark,a81789ee4548b9ea8aafde83cc5eaccc.jpg,shirt or blouse,,,fallback,1652.3
+updated,dark,a81789ee4548b9ea8aafde83cc5eaccc.jpg,shirt or blouse,,,exposure,12.0
+updated,occluded,a81789ee4548b9ea8aafde83cc5eaccc.jpg,shirt or blouse,,,fallback,1649.5
+updated,holdout,54b5226293d7cf8eabc1421062284a05.jpg,skirt,,,fallback,2345.1
+updated,holdout,38ce0a95a84489c35fc8f5e145205584.jpg,jacket,,,fallback,1796.8
+updated,holdout,c4495c86c19fedfdf2fefb74d43fdd6d.jpg,unknown,,,other,55.1
+updated,holdout,d94ce4e0c5ce05803cf589dbcfa81d15.jpg,dress,dress,dress,fallback,1180.6
+updated,holdout,b18b32f6c5a2e6d494257521e752524e.jpg,top,,,fallback,2216.0
+updated,holdout,55cd7f4f81847745f62b4bc59df3df1f.jpg,coat,dress,dress,fallback,581.1
+updated,holdout,5ada94993430e73f1e6967d5ce2aecad.jpg,top,,,fallback,1701.5
+updated,holdout,cc8f9e9034b24e6ce636b6b4694ef261.jpg,shorts,,,fallback,1723.7
+updated,holdout,efd0bee7ed5502dcf4e482ddd63c7042.jpg,vest,,,fallback,1715.6
+updated,holdout,981fa1400f6240e4a3d5082b95b667a2.jpg,coat,,,fallback,1686.1
+updated,holdout,768acaf9c9e2b1230016fa2924ce42aa.jpg,unknown,,,other,54.3
+updated,holdout,9606b2f07120decea19e5cfc6e003585.jpg,jacket,,,fallback,1733.3
+updated,holdout,f8e06447cc09b99b019e6115ac68d633.jpg,skirt,,,fallback,2242.2
+updated,holdout,e9394b022e6a183812ed55e48292048f.jpg,trousers,,,fallback,2264.7
+updated,holdout,3f18271f3f7d101e2f9a27b0b12b034b.jpg,trousers,trousers,trousers,fallback,1192.1
+updated,holdout,3a8a2d38d8e3d16b2ca9dff94be6e9ed.jpg,top,,,fallback,1730.9
+updated,holdout,558aa27776a2fb39d148328b7c818b60.jpg,unknown,,,other,48.8
+updated,holdout,d941732e5b6c817f7981cf6831c103a0.jpg,jacket,,,fallback,1717.7
+updated,holdout,8623733272199d95726231fd6dcdc7bf.jpg,unknown,,,fallback,1725.0
+updated,holdout,ee8429febbbf2ceb90270629d0ae0850.jpg,dress,,,fallback,2201.9
+updated,holdout,8b0f9bec3b8c5793bf116e1e5e502072.jpg,shorts,,,fallback,1719.3
+updated,holdout,301550866f92b82ff7c831e6efdaf531.jpg,dress,,,fallback,2156.1
+updated,holdout,053888747fe4d05e64411e7454b10881.jpg,dress,dress,dress,fallback,1182.3
+updated,holdout,4326995f16fdd834b4d56c175fdb2f2d.jpg,unknown,,,other,48.5
+updated,holdout,43b336366b1c4d87732c522242f7e966.jpg,dress,dress,dress,fallback,582.4
+updated,holdout,463c8ac180902e0814b6869716576eb5.jpg,dress,,,fallback,2188.4
+updated,holdout,906bc8a73ba1d28c2ae3793b54f57d20.jpg,trousers,trousers,trousers,fallback,1118.7
+updated,holdout,9ad95d2490271aec9728b86fee44ccfc.jpg,shirt or blouse,,,fallback,1620.0
+updated,holdout,8bdb5ea143c004026146f13b79935ba7.jpg,unknown,,,other,54.8
+updated,holdout,09524f427576768e445b55a1975b9d7f.jpg,top,,,fallback,1664.3
+updated,holdout,e3f702de1a68d8039e2020cbcf7575d2.jpg,unknown,,,fallback,1618.2
+updated,holdout,26168da8556dab9641084df526c39ced.jpg,dress,,,fallback,2113.9
+updated,holdout,2dfddd4c026c5dfbcf2556557e6290cc.jpg,jacket,,,fallback,1696.1
+updated,holdout,84cb2045d51adaff87124e9dfb703c46.jpg,trousers,,,fallback,1688.0
+updated,holdout,1b8c03a610d653da2492f3c8235e36a5.jpg,unknown,,,other,87.2
+updated,holdout,b9d34d7ecfc267888ad6eb0f20af3792.jpg,skirt,,,fallback,2246.1
+updated,holdout,8cca49fbcf6adea78b6fe875c06edf48.jpg,dress,,,fallback,2221.5
+updated,holdout,3023783645f6b5b3ddd20648231f85aa.jpg,unknown,,,fallback,1705.2
+updated,holdout,ef2f8ecfc123b4abde4e1441129384c2.jpg,dress,dress,dress,fallback,1158.7
+updated,holdout,fdcd3232350a031d96aae02b069b7f88.jpg,dress,,,fallback,2593.2
+updated,holdout,df079613f0d10e3e2778b0dba7809686.jpg,dress,,,exposure,28.7
+updated,holdout,1b84aa501066599f1332ff4551d9a1b3.jpg,dress,,,fallback,2161.8
+updated,holdout,6350070620d5693afb9a6d58943381f2.jpg,unknown,,,other,51.1
+updated,holdout,82d90f72c9745665b559a423f5e4e101.jpg,unknown,,,other,51.3
+updated,holdout,fa9077a968d2fd593b3999aad7f54231.jpg,dress,dress,dress,fallback,936.1
+updated,holdout,f90c231e3eab5e147368c77592b6a7f7.jpg,unknown,,,other,34.9
+updated,holdout,9ad7fa911ef3602db892724c8cd679ee.jpg,dress,,,fallback,1374.9
+updated,holdout,f17fd9050a7d16a084f93c11b8506bb5.jpg,top,,,fallback,934.5
+updated,holdout,f4ff8848ec3b50fc969666ee2662bff7.jpg,dress,dress,dress,fallback,634.5
+updated,holdout,de8af016793ce1f2170e1ae785ed78ee.jpg,trousers,trousers,trousers,fallback,662.4
+updated,holdout,706d1795327d056a2b9aac1428027966.jpg,unknown,,,other,26.6
+updated,holdout,bafce6a94544af54357177ff7bbd7453.jpg,top,,,fallback,2423.6
+updated,holdout,28f3172e9e96bb17c1f9ec3697b175bc.jpg,unknown,,,fallback,2092.1
+updated,holdout,ad4eba200ce58dc412e938f25d2d3098.jpg,skirt,,,fallback,2203.0
+updated,holdout,ebe5e781a398df8c599047d5bf319c2e.jpg,dress,,,fallback,2745.6
+updated,holdout,627bfa841f072062e0cbeeff330787eb.jpg,unknown,,,other,139.6
+updated,holdout,a5ec3cfe2bc9cfb48dea272edef4adeb.jpg,dress,dress,dress,fallback,1561.9
+updated,holdout,9741b2e57b9b0156a12b4cd50a7b895e.jpg,unknown,,,other,52.5
+updated,holdout,c5e12ba6c5f039031bd14b4670d581c3.jpg,shorts,,,fallback,2992.0
+updated,holdout,a419c030ecf1f588302b7db62ee2bb21.jpg,unknown,,,other,52.5
+updated,holdout,dae66883f57f31d10cc286784a042c35.jpg,dress,dress,dress,fallback,1867.2
+updated,holdout,5e9318c2b27f4b6894a5f98f92845bd8.jpg,jacket,,,fallback,1782.3
+updated,holdout,f26668b06a110a0066ed30209c418807.jpg,top,,,fallback,2934.1
+updated,holdout,e9e415310c10ee05c1ebbf0f013c9269.jpg,unknown,,,fallback,2859.6
+updated,holdout,42668f83c24465ba79d25eb2a8790050.jpg,shirt or blouse,,,fallback,3018.9
+updated,holdout,99182c4ad8ec61c657126e02fb09524b.jpg,coat,,,fallback,3636.7
+updated,holdout,42bd52d3882424b80d61a7e4f27f2529.jpg,trousers,trousers,trousers,fallback,1410.1
+updated,holdout,7f5cd5f13122b4bc95fe1a7bf0df56aa.jpg,trousers,,,fallback,2972.9
+updated,holdout,5c02879d04dacef50fe83f81243788df.jpg,shirt or blouse,,,fallback,3040.1
+updated,holdout,6804c0168b384deb92f498ba8ed5ca4a.jpg,top,,,fallback,3068.6
+updated,holdout,947ce93a6f64f79c5c29ef8e80abfe7b.jpg,top,,,fallback,2395.3
+updated,holdout,4f9742189256a459260eb22543154825.jpg,top,,,fallback,3583.6
+updated,holdout,9797ab044e643d98dce52db59e6625f7.jpg,shorts,,,fallback,2862.5
+updated,holdout,b110cb98c64f949796705e916be76c8e.jpg,jacket,,,fallback,1866.9
+updated,holdout,474d53c6c7a10c536cb49d55104211bf.jpg,trousers,,,fallback,2193.8
+updated,holdout,b817d1607defe277ab41e880ca1c6763.jpg,skirt,,,fallback,2218.5
+updated,holdout,7d9a766f0de2a8aab3004ac1bee9768f.jpg,top,,,fallback,2255.4
+updated,holdout,aa8e34255bae5532e3c45385009a8d9a.jpg,coat,,,fallback,1735.6
+updated,holdout,320930dcc25cc8552bba966eff2d06c4.jpg,trousers,,,fallback,1761.3
+updated,holdout,80b493e0dccaca4fcb11fe5d81c47e83.jpg,coat,,,fallback,2268.4
+updated,holdout,f7f6ae15cf7b430b2bfb95eff751232b.jpg,skirt,,,fallback,1740.2
+updated,holdout,f084bd0f4fe67b11b0e3a8a64db58e7f.jpg,shorts,,,fallback,1713.0
+updated,holdout,b360c19580caf49e561173fab54bfdb2.jpg,shirt or blouse,,,fallback,1746.7
+updated,holdout,112a9c9b9c7a97f3f632b2ec7fd064e5.jpg,jacket,,,fallback,1752.3
+updated,holdout,5c4ce383d7586b7babf9dc6ab79907bb.jpg,jacket,,,fallback,1739.4
+updated,holdout,201ed1164d3ebb6acaa419e5f8328368.jpg,trousers,,,fallback,1705.3
+updated,holdout,2bb3700b00be0b5dc63b73da24501546.jpg,trousers,,,fallback,1748.0
+updated,holdout,80206b9ade4e359369a5b9c6bbdf4321.jpg,top,,,fallback,1729.5
+updated,holdout,6b6582dc900f463d0fc31a95c3fbeb49.jpg,top,,,fallback,2247.9
+updated,holdout,c201083bb1f8b26dba075f380aa799bc.jpg,trousers,,,fallback,2271.8
+updated,holdout,dec4eb572fb1895c9e33373bfc1335b1.jpg,top,,,fallback,1775.4
+updated,holdout,db26dd4ab74b3f12041cc72ff6acb60d.jpg,top,,,fallback,2299.6
+updated,holdout,8075d3afc3d574f8cfd7c5400417d9fc.jpg,top,,,fallback,2255.7
+updated,holdout,02916664cd606bb5486353f200a475a3.jpg,trousers,,,fallback,1755.6
+updated,holdout,e18e46ee82d41e1a8bad90e817212331.jpg,top,,,fallback,1775.1
+updated,holdout,95bca399ad3d4296c61863dadc45c82e.jpg,top,dress,dress,fallback,2298.9
+updated,holdout,ae97534d312305c3b2ce4c956d54d3a9.jpg,skirt,,,fallback,2241.7
+updated,holdout,caa7c7b751d4acf2ef5a8aaf1896d3f0.jpg,vest,,,fallback,1699.4
+updated,holdout,6216b46eeada317d0fbac617c2f09a2f.jpg,coat,,,fallback,2260.5
+updated,holdout,025c44ff30ea619abd1b1bb2df58bb8b.jpg,shirt or blouse,,,fallback,1690.5
+updated,holdout,3bf082a96a03a1c8f75e1d1d0ebf42d2.jpg,shorts,,,fallback,2294.0
+updated,holdout,d820769755b90d8b834942d3f87a0439.jpg,skirt,skirt,skirt,specialist,57.4
+updated,holdout,c2c99badba75ede1d3612cfbd7aee9aa.jpg,trousers,trousers,trousers,fallback,1197.1
+updated,holdout,fd567ffad275955ac945eeeacc1fdac5.jpg,trousers,,,fallback,2246.6
+updated,holdout,7be5e15df33ddfd91374e7f3236b0933.jpg,trousers,,,fallback,1737.4
+updated,holdout,de699dedf1aade91f713ea59f187f74f.jpg,jacket,,,fallback,2239.7
+updated,holdout,badb9c0f2ba832076e6a6c52bf2e570a.jpg,coat,,,fallback,2271.2
+updated,holdout,06017096e7f209d3b23802f546830b40.jpg,shorts,,,fallback,1750.0
+updated,holdout,b3727cc1c8c81af2822bc1750c6d7b74.jpg,shorts,,,fallback,1760.5
+updated,holdout,ab23d0c1ccdadcac2da79af78298ea8d.jpg,trousers,,,fallback,2271.9
+updated,holdout,94351b1b66b1e37756eef9206883dd83.jpg,shorts,,,fallback,2272.3
+updated,holdout,c23406e7d038f1d5b46c900bf9e3e309.jpg,trousers,,,fallback,1737.0
+updated,holdout,6ff1187d58522da123a25c0e8354f29f.jpg,skirt,,,fallback,2287.8
+updated,holdout,6661e2aa125fb543f39193e0d8423720.jpg,coat,,,fallback,2265.4
+updated,holdout,2cf2e1a28edab787da3816136528c1aa.jpg,coat,,,fallback,2288.6
+updated,holdout,e2da13e8901b9733a8af384bf519762c.jpg,shirt or blouse,,,fallback,2252.2
+updated,holdout,62c2a58de9a97c754cde718fb409402e.jpg,vest,blazer,blazer,fallback,601.1
+updated,holdout,3b090c8c5228647a7c486ed9f1b14309.jpg,shirt or blouse,,,fallback,1757.6
+updated,holdout,b22ea58665d776f693c9f13635499460.jpg,coat,,,fallback,1798.5
+updated,holdout,7cec6c9dbd406032c6069f32381f2daa.jpg,shorts,,,fallback,1779.2
+updated,holdout,5dbc92d79e36f8af3824a776b28b97d0.jpg,skirt,,,fallback,2316.0
+updated,holdout,3c9745ee71fdc72c43f9baec5f9e27f0.jpg,jacket,,,fallback,1785.0
+updated,holdout,914d8db66c7d852b32df43fedfe1ed58.jpg,shirt or blouse,,,fallback,1766.8
+updated,holdout,c085fb2b093eeb52041884c9ea51cc65.jpg,skirt,dress,dress,fallback,1213.0
+updated,holdout,81d5078514e93327f0ef0461be35faa6.jpg,jacket,,,fallback,1739.4
+updated,holdout,a8769fb3b98cdcf3cfaef9dcd329a8d1.jpg,shorts,,,fallback,2303.8
+updated,holdout,1dc3829659f97c1cff867ef710ece470.jpg,skirt,,,fallback,1776.1
+updated,holdout,eba510e63e2da4c37277cec25cbd9772.jpg,shirt or blouse,,,fallback,1771.3
+updated,holdout,5c0eaf59c2eaf693980708f24a6b818a.jpg,jacket,,,fallback,1787.4
+updated,holdout,c20cd495aea72107c49299e4f957ef2b.jpg,jacket,,,fallback,1748.9
+updated,holdout,5335b8ea8a70be860bc310864bc7d8d1.jpg,jacket,,,fallback,1750.7
+updated,holdout,1f0d72ecd966170babc209b45abe8983.jpg,shorts,,,fallback,1748.3
+updated,holdout,d3288584fffb4caeb8a392304b09ce93.jpg,shorts,,,fallback,1746.0
+updated,holdout,f19900e56c52d4736c9ddf371d9181cc.jpg,skirt,,,fallback,1798.2
+updated,holdout,73565a1d1eab156d8d17f9f481d7d54e.jpg,skirt,,,fallback,2265.7
+updated,holdout,1c1b439e448879f805e8c827605ec96b.jpg,jacket,,,fallback,2280.1
+updated,holdout,b4f6d9c2696573ff0cfc05070d17b5b6.jpg,shirt or blouse,,,fallback,2260.1
+updated,holdout,0a45b6b033bf0077a15f484e98f3dbfe.jpg,shirt or blouse,,,fallback,1754.0
+updated,holdout,b2514d07946f182a890908a7ba436bd5.jpg,skirt,skirt,skirt,fallback,586.7
+updated,holdout,d7da3cf290a8f293ed39dff8ed1ef376.jpg,skirt,,,fallback,2320.4
+updated,holdout,7fbd864b06b76fda165ca6d60c5cf879.jpg,skirt,,,fallback,2255.0
+updated,holdout,bbd80ae0b10ae91b4f1f900484d36e8a.jpg,skirt,,,fallback,1726.4
+updated,holdout,841690826ff84fb6ca2f6ed238a6be77.jpg,shirt or blouse,,,fallback,2273.9
+updated,holdout,045db5fc067cb10b5d705c2afefa5966.jpg,shorts,,,fallback,1744.2
+updated,holdout,6c1cf70085fef21a41cb374e84bfd6c3.jpg,jacket,,,fallback,2325.8
+updated,holdout,97d77f8581dbbd6534ffd92e382b0700.jpg,shirt or blouse,,,fallback,1746.1
+updated,holdout,0309e132bc5fbc75f977005b2d4a79e3.jpg,coat,dress,dress,fallback,586.8
+updated,holdout,240bd00f12d515296843b780abb6ffc7.jpg,coat,,,fallback,2255.5
+updated,holdout,56de0257f498e65810f31c1bba98b058.jpg,shorts,,,fallback,1730.6
+updated,holdout,bd4c2ae0478c2162033a02216e394604.jpg,shirt or blouse,,,fallback,1783.1
+updated,holdout,ef9f506c8d4345edbb63f7fb54bb2cf5.jpg,shorts,,,fallback,1999.9
+updated,holdout,b75c28867e64db0d890e186710005eeb.jpg,coat,,,fallback,2293.5
+updated,holdout,acdf7a78a6d3f26fda1709834155ede2.jpg,jacket,,,fallback,2295.4
+updated,holdout,91eeab2f8925619cbcaae92a12d83bc8.jpg,coat,,,fallback,2310.8
+updated,holdout,f8ae096bdaa82b15d61981380993c560.jpg,coat,jacket,jacket,fallback,1742.3
+updated,holdout,6e2652e279a03035a8a0190ba461d247.jpg,vest,,,fallback,1718.9
+updated,holdout,32e566cd7c0388f44f1a09e10e2ac96c.jpg,vest,dress,dress,fallback,1210.1
+updated,holdout,f89405533537dc196ae40e5ec36b2b08.jpg,shorts,,,fallback,2294.5
+updated,holdout,67f807cdadb96ebc9e59beb2222e1d57.jpg,coat,,,fallback,2315.1
+updated,holdout,05418f9e1940094003b16deb58b3a01d.jpg,coat,,,fallback,1784.1
+updated,holdout,8d7cda12d54f825d1074ec6591264e80.jpg,coat,,,fallback,1818.8
+updated,holdout,6612b7476f511c5cd1eb1086f2b7ba39.jpg,shorts,,,fallback,1800.6
+updated,holdout,8248793dfb50ff3c8209cd0e44ddf9bf.jpg,shirt or blouse,,,fallback,1781.3
+updated,holdout,22cdabf1fc70b949b8bd3a37d93ecf05.jpg,jacket,,,fallback,2331.1
+updated,holdout,0301f50a3cd73f13cd9e1125d8ef38bd.jpg,shirt or blouse,,,fallback,1792.4
+updated,holdout,d14c29b741ec264a1bc7ea1918898a99.jpg,shirt or blouse,,,fallback,1478.6
+updated,holdout,ce25fc2ea56c29c024e96686099373b5.jpg,shirt or blouse,,,fallback,1769.3
+updated,holdout,33a3fc04da3b454d27f5fdc5e8bb0f53.jpg,cardigan,,,fallback,1094.8
+updated,holdout,59972d4827e58fd77ceac9dd7f0b42c7.jpg,vest,,,fallback,1960.9
+updated,holdout,0d25b761d9b146cfa820b2a7364b5bf7.jpg,sweater,jacket,jacket,fallback,593.0
+updated,holdout,a1678fa388b815b80f71ac94878eef47.jpg,sweater,,,fallback,1540.0
+updated,holdout,a07d21ff7436ded273fe71af64d05baf.jpg,sweater,,,fallback,1049.8
+updated,holdout,32227cade6d3646824f9c0f3fa9dc9e7.jpg,cardigan,,,fallback,1304.7
+updated,holdout,aa95964ff3b249168fcda1504434d04b.jpg,cardigan,,,fallback,1402.8
+updated,holdout,5d7f5a1b4d12d8931d03c3e7e1060689.jpg,sweater,,,fallback,2164.6
+updated,holdout,858f141535ac0b2aeef9278577da78b6.jpg,cardigan,,,fallback,2037.1
+updated,holdout,9be97731b91f50cb1fabfa8d6d1bf441.jpg,vest,,,fallback,2250.8
+updated,holdout,6375bd30773a17a141a35eb4df0e4e16.jpg,vest,,,fallback,2052.5
+updated,holdout,e1f4adf88b71b15a4aaa6a32c6fa0d4a.jpg,vest,,,fallback,2029.7
+updated,holdout,1ca6fb4b937bb1f34797d3315266a546.jpg,vest,,,fallback,1622.5
+updated,holdout,f4c8049f436b7edcb26c01d3219e14c2.jpg,vest,,,fallback,1939.1
+updated,holdout,56e5e99c58d6d12337e92e6a73f3c8d5.jpg,vest,,,fallback,2130.2
+updated,holdout,8e87687c1064403a1cd1500b516a7ad8.jpg,sweater,,,fallback,2090.1
+updated,holdout,871b1533f5ecd9f4de3d7942ab3dfcc1.jpg,sweater,,,fallback,1868.4
+updated,holdout,54cc806a05ebd88048485d929f91fe7c.jpg,sweater,,,fallback,2327.2
+updated,holdout,9947f3f56aa4fab3b07bca98b09d7bfe.jpg,vest,,,fallback,1962.3
+updated,holdout,9ac4f47132fe867a5bef9e999fe562fd.jpg,sweater,,,fallback,1582.8
+updated,holdout,fd860a8100f35a28da87cec4c565ecdd.jpg,sweater,,,fallback,1867.6
+updated,holdout,8dd3fc43988364a48cd559387c10e029.jpg,vest,,,fallback,1871.3
+updated,holdout,7e726464437432e79c18a5dba42562f8.jpg,cardigan,dress,dress,fallback,657.4
+updated,holdout,c080362228fa5ea2bd57f38ab6f950e2.jpg,vest,,,fallback,2886.0
+updated,holdout,20cce77f20aada8462856157a7957d8f.jpg,cardigan,,,fallback,2059.0
+updated,holdout,a3f881917b1e3e8875dfe97f9ae98bee.jpg,sweater,,,fallback,2808.3
+updated,holdout,065fd62a332e15121c5f8713a5bc6bbc.jpg,cardigan,,,fallback,2245.7
+updated,holdout,6096b12d8fc996b65b4b9947b18502ca.jpg,vest,,,fallback,2241.5
+updated,holdout,4dc413ef5a47c5da696ba2f72835e6ed.jpg,sweater,,,fallback,2091.6
+updated,holdout,d15a9ee27ee2180fee5ba2447d6c7939.jpg,sweater,,,fallback,1933.8
+updated,holdout,dd705f8d03d3937ebce0f547737b5bb1.jpg,sweater,,,fallback,2048.4
+updated,holdout,33a7c42db78149d76d89e444a3a3ee8b.jpg,vest,,,fallback,1822.2
+updated,holdout,21dd915650694b8a5b17aa9e442bb079.jpg,sweater,,,fallback,1593.2
+updated,holdout,05af199570c00b817102c3cb6834a6e4.jpg,sweater,,,fallback,1981.2
+updated,holdout,563f37df673fa80cfc369fbcf4a9869a.jpg,cardigan,dress,dress,fallback,1277.6
+updated,catalogue,product-162.webp,dress,dress,dress,fallback,725.1
+updated,catalogue,product-163.webp,dress,dress,dress,specialist,48.9
+updated,catalogue,product-164.webp,dress,dress,dress,fallback,1808.9
+updated,catalogue,product-165.webp,dress,dress,dress,fallback,590.0
+updated,catalogue,product-166.webp,dress,dress,dress,fallback,605.9
+updated,catalogue,product-177.webp,dress,dress,dress,fallback,647.0
+updated,catalogue,product-180.webp,dress,dress,dress,fallback,540.7
+updated,catalogue,product-84.webp,T-shirt,T-shirt,T-shirt,fallback,466.4
+updated,catalogue,product-85.webp,shirt,shirt,shirt,fallback,631.6
+updated,catalogue,product-86.webp,shirt,,,fallback,2087.4
+updated,catalogue,product-87.webp,shirt,shirt,shirt,fallback,492.1
+updated,catalogue,shirt.webp,shirt,shirt,shirt,fallback,453.5

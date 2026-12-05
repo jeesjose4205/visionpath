@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
 import '../services/vibration_service.dart';
 
 import '../services/voice_command_controller.dart';
@@ -19,6 +20,8 @@ class PressAndHoldVoiceRegion extends StatefulWidget {
     super.key,
     required this.controller,
     required this.enabled,
+    this.canBeginHold,
+    this.onBeginHold,
     required this.child,
     this.holdThreshold = VoiceCommandController.holdThreshold,
   });
@@ -28,6 +31,8 @@ class PressAndHoldVoiceRegion extends StatefulWidget {
   /// Whether a hold may start right now. The assistant is unavailable while the
   /// camera is not running, so the region goes inert there.
   final bool enabled;
+  final bool Function()? canBeginHold;
+  final VoidCallback? onBeginHold;
 
   /// How long the finger must stay down before the microphone opens.
   final Duration holdThreshold;
@@ -42,6 +47,7 @@ class PressAndHoldVoiceRegion extends StatefulWidget {
 class _PressAndHoldVoiceRegionState extends State<PressAndHoldVoiceRegion> {
   Timer? _holdTimer;
   int? _pointer;
+  final _down = <int>{};
 
   /// How far the finger has travelled while down.
   ///
@@ -59,6 +65,13 @@ class _PressAndHoldVoiceRegionState extends State<PressAndHoldVoiceRegion> {
   }
 
   void _onPointerDown(PointerDownEvent event) {
+    _down.add(event.pointer);
+    if (_down.length > 1) {
+      _holdTimer?.cancel();
+      _pointer = null;
+      if (widget.controller.isHolding) unawaited(widget.controller.cancel());
+      return;
+    }
     if (!widget.enabled || !mounted) return;
     // One finger owns the hold. A second finger must not restart the timer and
     // so extend an already-open microphone.
@@ -83,16 +96,20 @@ class _PressAndHoldVoiceRegionState extends State<PressAndHoldVoiceRegion> {
   void _openMicrophone() {
     _holdTimer = null;
     if (!mounted || !widget.enabled) return;
+    if (widget.canBeginHold?.call() == false) return;
+    widget.onBeginHold?.call();
     unawaited(widget.controller.beginHold());
     VibrationService.instance.impactTap();
   }
 
   void _onPointerUp(PointerEvent event) {
+    _down.remove(event.pointer);
     if (_pointer != event.pointer) return;
     _finishHold();
   }
 
   void _onPointerCancel(PointerEvent event) {
+    _down.remove(event.pointer);
     if (_pointer != event.pointer) return;
     _finishHold();
   }
