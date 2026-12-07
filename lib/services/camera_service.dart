@@ -49,6 +49,7 @@ class CameraService with ChangeNotifier {
   // "active" flag and never actually starting the stream.
   bool _stopInFlight = false;
 
+  ResolutionPreset _resolution = ResolutionPreset.medium;
   CameraService();
 
   /// Get the list of available cameras
@@ -162,7 +163,7 @@ class CameraService with ChangeNotifier {
     try {
       _controller = CameraController(
         _camera!,
-        ResolutionPreset.medium, // Balanced quality for AI processing
+        _resolution,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.yuv420, // YUV required by converter
       );
@@ -277,7 +278,22 @@ class CameraService with ChangeNotifier {
 
   /// Start the image stream. Safe to call multiple times; only acts when the
   /// stream is not already active.
-  Future<bool> startImageStream() async {
+  Future<bool> startImageStream() => _startAtResolution(ResolutionPreset.medium);
+
+  Future<XFile> captureDocument() => _controller!.takePicture();
+
+  Future<bool> startDocumentStream() => _startAtResolution(ResolutionPreset.veryHigh);
+
+  Future<bool> _startAtResolution(ResolutionPreset resolution) async {
+    if (_resolution != resolution) {
+      await _initialization;
+      await stopImageStream();
+      final previous = _controller;
+      _controller = null;
+      await previous?.dispose();
+      _resolution = resolution;
+      if (resolution == ResolutionPreset.veryHigh) _camera = null;
+    }
     if (_controller == null || !_controller!.value.isInitialized) {
       final bool ok = await initializeController();
       if (!ok) return false;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'settings_service.dart';
 import 'speech_queue.dart';
@@ -134,7 +135,9 @@ class VoiceService {
   bool get enabled => _enabled;
 
   /// Whether anything is being spoken right now (queue or direct utterance).
-  bool get isSpeaking => _speaking || _speechQueue.isSpeaking;
+  static Future<void>? _pendingStop;
+  static void Function(String, int)? _documentProgress;
+  bool get isSpeaking => _pendingStop != null || _speaking || _speechQueue.isSpeaking;
 
   /// State of the routine speech queue.
   SpeechState get speechState => _speechQueue.state;
@@ -318,6 +321,7 @@ class VoiceService {
         print('VOICE_TTS_ERROR_HANDLER: $message');
         _speaking = false;
       });
+      engine.setProgressHandler((text, start, end, word) => _documentProgress?.call(text,start));
       engine.setCompletionHandler(_onUtteranceComplete);
       engine.setCancelHandler(_onUtteranceCancel);
       _initialized = true;
@@ -543,6 +547,55 @@ class VoiceService {
     }
   }
 
+  /// Read sequentially so a confirmed completion advances the bookmark even
+  /// on engines without word callbacks. Word offsets point to the current word.
+  Future<void> readDocument(String text, int offset, double rate,
+      void Function(int) bookmark) async {
+    final generation = ++_speechGeneration;
+    bool active() => generation == _speechGeneration && canSpeak && !_routineBlocked;
+    await _pendingStop;
+    await _ensureInitialized();
+    final engine = _tts;
+    if (engine == null || !active()) return;
+    try {
+      _speaking = true;
+      _documentProgress = (_, _) {};
+      await engine.setQueueMode(_queueFlush);
+      if (!active()) return;
+      await engine.setSpeechRate(rate);
+      final boundary = RegExp(r'(?<=[.!?])\s+|\n+');
+      while (offset < text.length && active()) {
+        var end = (offset + 1800).clamp(0,text.length);
+        final segment = text.substring(offset,end);
+        final sentence = boundary.firstMatch(segment);
+        if (sentence != null) {
+          end = offset + sentence.end;
+        } else if (end < text.length && segment.lastIndexOf(' ') > 0) {
+          end = offset + segment.lastIndexOf(' ') + 1;
+        }
+        final start = offset;
+        final chunk = text.substring(start,end);
+        _documentProgress = (utterance, position) {
+          if (active() && utterance == chunk && position >= 0 && position < chunk.length) {
+            bookmark(start + position);
+          }
+        };
+        if (chunk.trim().isNotEmpty && await engine.speak(chunk, focus:true) != 1) return;
+        if (!active()) return;
+        bookmark(end);
+        offset = end;
+      }
+    } on PlatformException {
+      // Keep the last confirmed bookmark if the device engine fails.
+    } finally {
+      if (generation == _speechGeneration) {
+        _documentProgress = null;
+        _speaking = false;
+        await engine.setSpeechRate(_speechRate).catchError((Object _) => 0);
+      }
+    }
+  }
+
   /// Speak a list of text chunks in strict sequence, loudly.
   ///
   /// Uses the native engine queue (QUEUE_ADD) so a new chunk can never flush
@@ -563,7 +616,9 @@ class VoiceService {
       _teardownReading(finalize: true);
       return;
     }
+    final requested = _speechGeneration;
     await _ensureInitialized();
+    if (requested != _speechGeneration) return;
     if (_tts == null) {
       _readingDone = onDone;
       _teardownReading(finalize: true);
@@ -572,7 +627,7 @@ class VoiceService {
     _teardownReading(finalize: false);
     // Long-form reading owns the engine: drop any queued navigation lines.
     _speechQueue.clear();
-    _speechGeneration++;
+    final generation = ++_speechGeneration;
     _speaking = true;
     try {
       await _tts!.stop();
@@ -586,18 +641,25 @@ class VoiceService {
       if (speechRateOverride != null) {
         await _tts!.setSpeechRate(speechRateOverride.clamp(0.0, 1.0));
       }
+      if (generation != _speechGeneration) return;
       await _tts!.setQueueMode(_queueAdd);
+      if (generation != _speechGeneration) {
+        await _tts!.setQueueMode(_queueFlush);
+        return;
+      }
       _queueModeAdd = true;
       _pendingChunks = chunks.length;
       _readingDone = onDone;
 
       int totalChars = 0;
       for (final chunk in chunks) {
+        if (generation != _speechGeneration) return;
         totalChars += chunk.length;
         unawaited(_tts!.speak(chunk, focus: true).catchError((dynamic _) => 0));
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
 
+      if (generation != _speechGeneration) return;
       final estimate = Duration(milliseconds: (totalChars * 260) + 4000);
       _readingWatchdog?.cancel();
       _readingWatchdog = Timer(estimate, () {
@@ -655,12 +717,21 @@ class VoiceService {
 
   /// Immediately stop any ongoing speech and drop anything still queued.
   void stop() {
+    final documentWasActive = _documentProgress != null;
+    _documentProgress = null;
     _speaking = false;
     _speechQueue.clear();
     _speechGeneration++;
     _teardownReading(finalize: true);
     if (_tts == null) return;
-    unawaited(_tts!.stop().catchError((dynamic _) {}));
+    final engine = _tts!;
+    final stopping = engine.stop().then<void>((_) async {
+      if (documentWasActive) await engine.setSpeechRate(_speechRate);
+    }).catchError((Object _) {});
+    _pendingStop = stopping;
+    unawaited(stopping.whenComplete(() {
+      if (identical(_pendingStop, stopping)) _pendingStop = null;
+    }));
   }
 
   /// Release this owner's speech state.

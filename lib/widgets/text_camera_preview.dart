@@ -76,14 +76,27 @@ class TextCameraPreview extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        CameraPreview(controller!),
-        if (textRegion != null)
-          CustomPaint(
-            painter: _TextRegionPainter(
-              region: textRegion!,
-              blockCount: blockCount,
+        Center(
+          child: AspectRatio(
+            aspectRatio:
+                MediaQuery.orientationOf(context) == Orientation.portrait
+                ? 1 / controller!.value.aspectRatio
+                : controller!.value.aspectRatio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CameraPreview(controller!),
+                if (textRegion != null)
+                  CustomPaint(
+                    painter: _TextRegionPainter(
+                      region: textRegion!,
+                      blockCount: blockCount,
+                    ),
+                  ),
+              ],
             ),
           ),
+        ),
         if (showFrame)
           const Positioned.fill(
             child: CustomPaint(painter: _UprightFramePainter()),
@@ -166,8 +179,10 @@ class _TextRegionPainter extends CustomPainter {
     )..layout();
     labelPainter.paint(
       canvas,
-      Offset(rect.left.clamp(0, size.width - labelPainter.width),
-          (rect.top - 20).clamp(4.0, size.height - labelPainter.height - 4)),
+      Offset(
+        rect.left.clamp(0, size.width - labelPainter.width),
+        (rect.top - 20).clamp(4.0, size.height - labelPainter.height - 4),
+      ),
     );
   }
 

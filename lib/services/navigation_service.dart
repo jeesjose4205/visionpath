@@ -117,8 +117,7 @@ class NavigationService with ChangeNotifier {
       final immediate = objects.where(
         (object) =>
             object.proximity == ProximityLevel.veryNear &&
-            object.centerX >= 0.30 &&
-            object.centerX <= 0.70,
+            object.crossesWalkingPath,
       );
       if (immediate.isNotEmpty) spokenBlocker = immediate.first;
     }
@@ -150,6 +149,10 @@ class NavigationService with ChangeNotifier {
     List<DetectedObject> objects, {
     required void Function(String) outReason,
   }) {
+    if (path.analysis == PathAnalysis.unknown) {
+      outReason('Path clearance unknown.');
+      return NavigationDecision.forward;
+    }
     if (path.analysis == PathAnalysis.clear) {
       outReason('No obstacles detected in the walking path.');
       return NavigationDecision.forward;
@@ -163,7 +166,7 @@ class NavigationService with ChangeNotifier {
 
     // 1. Immediate danger: any very-close object spanning/at the center.
     for (final obj in objects) {
-      final bool spansCenter = obj.centerX >= 0.30 && obj.centerX <= 0.70;
+      final bool spansCenter = obj.crossesWalkingPath;
       if (obj.proximity == ProximityLevel.veryNear && spansCenter) {
         outReason('${obj.displayName} is very close directly ahead.');
         return NavigationDecision.stop;
@@ -187,40 +190,18 @@ class NavigationService with ChangeNotifier {
       );
       return NavigationDecision.slow;
     }
-    if (proximity == ProximityLevel.near &&
-        blockerPos == ObjectPosition.center) {
+    if (proximity == ProximityLevel.near && blocker.crossesWalkingPath) {
       outReason('${blocker.displayName} is close and directly ahead.');
       return NavigationDecision.slow;
     }
 
-    // 3. Manoeuvres: pick the side with more open space.
-    switch (path.analysis) {
-      case PathAnalysis.clear:
-        outReason('Path appears clear.');
-        return NavigationDecision.forward;
-      case PathAnalysis.obstacleLeft:
-        outReason(
-          '${blocker.displayName} on the left; right side appears free.',
-        );
-        return path.rightMargin >= path.leftMargin
-            ? NavigationDecision.right
-            : NavigationDecision.forward;
-      case PathAnalysis.obstacleRight:
-        outReason(
-          '${blocker.displayName} on the right; left side appears free.',
-        );
-        return path.leftMargin >= path.rightMargin
-            ? NavigationDecision.left
-            : NavigationDecision.forward;
-      case PathAnalysis.obstacleCenter:
-        final bool goLeft = path.leftMargin >= path.rightMargin;
-        outReason(
-          goLeft
-              ? '${blocker.displayName} directly ahead; left side appears free.'
-              : '${blocker.displayName} directly ahead; right side appears free.',
-        );
-        return goLeft ? NavigationDecision.left : NavigationDecision.right;
-    }
+    // YOLO box margins do not measure clearance on the opposite side.
+    // Keep the scene and obstacle descriptions without directing a turn.
+    final where = blockerPos == ObjectPosition.center
+        ? 'directly ahead'
+        : 'on your ${blockerPos.label.toLowerCase()}';
+    outReason('${blocker.displayName} $where. Path clearance unknown.');
+    return NavigationDecision.forward;
   }
 
   /// Build the message for this decision.
@@ -262,6 +243,17 @@ class NavigationService with ChangeNotifier {
   /// Urgent obstacle line: names the real class, never a generic word when
   /// the model knows what it saw.
   String _safetyMessage(NavigationDecision decision, DetectedObject? blocker) {
+    if (blocker?.distanceMeters != null) {
+      final where = blocker!.crossesWalkingPath
+          ? 'ahead'
+          : blocker.centerX < .5
+          ? 'to your left'
+          : 'to your right';
+      final warning = decision == NavigationDecision.stop
+          ? 'Stop.'
+          : 'Caution.';
+      return '$warning ${blocker.displayName} ${spokenMetricDistance(blocker.distanceMeters!)} $where.';
+    }
     if (decision == NavigationDecision.stop) {
       final label = blocker?.className.trim().toLowerCase();
       if (label == null ||

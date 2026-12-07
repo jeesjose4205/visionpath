@@ -12,6 +12,8 @@ class SceneSlot {
     required this.className,
     required this.position,
     required this.meters,
+    this.distanceUnavailable=false,
+    this.atDetection = false,
   });
 
   /// Human-readable class name as it is spoken ("Chair").
@@ -24,6 +26,8 @@ class SceneSlot {
 
   /// Smoothed distance, or null when depth has no valid reading.
   final double? meters;
+  final bool distanceUnavailable;
+  final bool atDetection;
 
   /// Identity of this slot: one physical object is one class on one side.
   String get key => '$className|${position.label}';
@@ -266,8 +270,9 @@ class SceneAnnouncer {
     if (told == null) return true;
     final double? a = told.meters;
     final double? b = slot.meters;
-    if (a == null || b == null) return a != b;
-    return (a - b).abs() >= DISTANCE_CHANGE_THRESHOLD;
+    if (b == null) return false; // Losing range alone is not a new object.
+    if (a == null) return true;
+    return (a - b).abs() >= DISTANCE_CHANGE_THRESHOLD && spokenMetricDistance(a) != spokenMetricDistance(b);
   }
 
   /// Describe one track for the current frame.
@@ -277,6 +282,8 @@ class SceneAnnouncer {
       className: track.className,
       position: track.position,
       meters: track.spokenMeters,
+      distanceUnavailable:track.object.distanceUnavailable,
+      atDetection: track.object.distanceSource == DistanceSource.atDetection,
     );
   }
 
@@ -466,23 +473,8 @@ class SceneAnnouncer {
       final article = RegExp(r'^[aeiou]').hasMatch(label) ? 'an' : 'a';
       return "There's $article $label $where.";
     }
-    final String value = _spokenMeters(meters);
-    final String unit = value == '1' ? 'meter' : 'meters';
-    return '${slot.label} detected, $value $unit $where.';
-  }
-
-  /// Meters for speech: trailing zeros are dropped ("3 meters", "0.4 meters")
-  /// because reading "3.0" aloud sounds like false precision.
-  static String _spokenMeters(double meters) {
-    final String formatted = formatDistanceMeters(meters);
-    if (formatted.endsWith('.0')) {
-      return formatted.substring(0, formatted.length - 2);
-    }
-    final int dot = formatted.indexOf('.');
-    if (dot >= 0 && formatted.endsWith('0') && formatted.length - dot == 3) {
-      return formatted.substring(0, formatted.length - 1);
-    }
-    return formatted;
+    if (slot.atDetection) return '${slot.label} was ${spokenMetricDistance(meters)} $where when detected.';
+    return '${slot.label} detected, ${spokenMetricDistance(meters)} $where.';
   }
 
   /// Physical side, as the camera preview shows it: the boxes are already
@@ -533,11 +525,7 @@ class _Track {
     missedFrames = 0;
 
     final double? measured = _validMeters(next);
-    if (measured == null) return;
-    _smoothed = _smoothed == null
-        ? measured
-        : SceneAnnouncer.smoothingAlpha * measured +
-              (1 - SceneAnnouncer.smoothingAlpha) * _smoothed!;
+    _smoothed = measured; // MetricSceneTracker filters each associated object once.
   }
 
   /// A distance is only ever taken from the depth system, never invented.

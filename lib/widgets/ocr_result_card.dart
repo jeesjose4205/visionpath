@@ -19,12 +19,14 @@ class OcrResultCard extends StatelessWidget {
   final String text;
   final int charCount;
   final bool isReading;
+  final bool expanded;
 
   const OcrResultCard({
     super.key,
     required this.text,
     required this.charCount,
     required this.isReading,
+    this.expanded = false,
   });
 
   @override
@@ -103,10 +105,7 @@ class OcrResultCard extends StatelessWidget {
               ),
               const SizedBox(width: 7),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEFF5FF),
                   borderRadius: BorderRadius.circular(20),
@@ -124,15 +123,19 @@ class OcrResultCard extends StatelessWidget {
           ),
           const Divider(height: 12, color: Color(0xFFE8EDF5)),
 
-          // Same rendered height as the previous `maxLines` + ellipsis text,
-          // so the card itself is untouched in size. Only the tail of the text
-          // is now reachable by scrolling.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: bodyMaxHeight),
-            child: SingleChildScrollView(
-              child: Text(text, style: _bodyStyle),
+          if (expanded)
+            Expanded(
+              child: SingleChildScrollView(
+                child: Text(text, style: _bodyStyle),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: bodyMaxHeight),
+              child: SingleChildScrollView(
+                child: Text(text, style: _bodyStyle),
+              ),
             ),
-          ),
         ],
       ),
     );

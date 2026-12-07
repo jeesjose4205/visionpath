@@ -25,24 +25,6 @@ class ReadTextSettingsScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              const SettingsSectionTitle('Reading'),
-              SettingsCard(
-                child: Column(
-                  children: [
-                    SettingsToggle(
-                      title: 'Automatic Text Reading',
-                      description:
-                          'Begin reading automatically when steady text is '
-                          'detected.',
-                      value: s.readTextAutoRead,
-                      onChanged: (v) {
-                        VibrationService.instance.selectionClick();
-                        s.setReadTextAutoRead(v);
-                      },
-                    ),
-                  ],
-                ),
-              ),
               const SettingsSectionTitle('Camera'),
               SettingsCard(
                 child: Column(

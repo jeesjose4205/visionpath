@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.location.Location
 import android.location.LocationManager
 import android.media.AudioManager
@@ -147,6 +149,18 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "visionpath/cameraOptics")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "sensorFov") result.notImplemented()
+                else result.success(runCatching {
+                    val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                    val camera = manager.getCameraCharacteristics(call.arguments as String)
+                    val size = camera.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                    val focal = camera.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.singleOrNull()
+                    if (size == null || focal == null || focal <= 0f) null
+                    else listOf(size.width / (2.0 * focal), size.height / (2.0 * focal))
+                }.getOrNull())
+            }
         clothing = ClothingClassifier(assets, flutterEngine.dartExecutor.binaryMessenger)
         val motion = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "visionpath/fall")
         FallMonitorService.onCancelled = { motion.invokeMethod("cancelled", it) }

@@ -94,74 +94,36 @@ class ObjectDetectionService with ChangeNotifier {
   }
 
   /// Run inference on image bytes
-  Future<List<DetectedObject>> detect(Uint8List imageBytes) async {
-    print('YOLO_INFERENCE_START');
-
+  Future<List<DetectedObject>> detect(
+    Uint8List imageBytes, {
+    bool publish = true,
+    Size? sourceSize,
+  }) async {
     if (!_isModelLoaded || _yolo == null) {
-      print('YOLO_MODEL_NOT_LOADED');
       return [];
     }
 
     try {
-      print('YOLO_PREDICT_START');
       final results = await _yolo!.predict(
         imageBytes,
         confidenceThreshold: _confidenceThreshold,
       );
 
-      print('YOLO_PREDICT_RETURNED');
-      print('YOLO_RESULT_TYPE: ${results.runtimeType}; keys=${results.keys.toList()}');
-
       final objects = <DetectedObject>[];
-
-      if (results.containsKey('detections')) {
-        final detections = results['detections'];
-        if (detections is List) {
-          print('YOLO_RESULT_COUNT: ${detections.length}');
-          for (int i = 0; i < detections.length; i++) {
-            final d = detections[i];
-            if (d is Map<String, dynamic>) {
-              final className = d['className'] as String? ?? 'unknown';
-              final confidence = (d['confidence'] as num?)?.toDouble() ?? 0.0;
-
-              Rect normalizedRect = Rect.zero;
-              final normBox = d['normalizedBox'];
-              if (normBox is Map<String, dynamic>) {
-                normalizedRect = Rect.fromLTRB(
-                  (normBox['left'] as num?)?.toDouble() ?? 0.0,
-                  (normBox['top'] as num?)?.toDouble() ?? 0.0,
-                  (normBox['right'] as num?)?.toDouble() ?? 0.0,
-                  (normBox['bottom'] as num?)?.toDouble() ?? 0.0,
-                );
-              }
-
-              print('DETECTED_CLASS: $className');
-              print('DETECTED_CONFIDENCE: ${(confidence * 100).toInt()}%');
-              print('DETECTED_NORMALIZED_BOX: $normalizedRect');
-
-              objects.add(DetectedObject(
-                className: className,
-                confidence: confidence,
-                boundingBox: normalizedRect,
-              ));
-              print('OBJECT_MODEL_CREATED: $className');
-            } else {
-              print('YOLO_DETECTION_UNEXPECTED_TYPE: ${d.runtimeType}');
-            }
-          }
-        } else {
-          print('YOLO_DETECTIONS_UNEXPECTED_TYPE: ${detections.runtimeType}');
+      final detections = results['detections'];
+      if (detections is List) {
+        for (final d in detections.whereType<Map>()) {
+          objects.add(
+            DetectedObject(
+              className: d['className'] as String? ?? 'unknown',
+              confidence: (d['confidence'] as num?)?.toDouble() ?? 0,
+              boundingBox: inputBox(d, sourceSize),
+            ),
+          );
         }
-      } else {
-        print('YOLO_RESULT_KEYS_NO_DETECTIONS: ${results.keys.toList()}');
       }
-
-      print('OVERLAY_OBJECT_COUNT: ${objects.length}');
-
-      _currentObjects = objects;
-      notifyListeners();
-
-      return _currentObjects;
+      if (publish) setResults(objects);
+      return objects;
     } catch (e, stack) {
       print('YOLO_INFERENCE_ERROR: $e');
       print('YOLO_INFERENCE_STACK: $stack');
@@ -169,29 +131,52 @@ class ObjectDetectionService with ChangeNotifier {
     }
   }
 
+  /// The plugin already undoes model letterboxing. Both box representations
+  /// refer to its input bitmap, never the scaled screen preview.
+  static Rect inputBox(Map detection, Size? source) {
+    Rect? read(Object? box, double w, double h) {
+      if (box is! Map) return null;
+      final coords = [box['left'], box['top'], box['right'], box['bottom']];
+      if (!coords.every((v) => v is num && v.isFinite)) return null;
+      final rect = Rect.fromLTRB(
+        coords[0] / w,
+        coords[1] / h,
+        coords[2] / w,
+        coords[3] / h,
+      ).intersect(const Rect.fromLTWH(0, 0, 1, 1));
+      return rect.isEmpty ? null : rect;
+    }
+
+    return read(detection['normalizedBox'], 1, 1) ??
+        (source == null || source.isEmpty
+            ? null
+            : read(detection['boundingBox'], source.width, source.height)) ??
+        Rect.zero;
+  }
+
   /// Run inference on CameraImage
   Future<List<DetectedObject>> detectCameraImage(
     CameraImage image, {
     int inputRotationQuarterTurns = 0,
+    void Function(RgbFrame)? onRgbReady,
+    bool publish = true,
   }) async {
-    print('INFERENCE_START');
-    print('SOURCE_IMAGE_WIDTH: ${image.width}');
-    print('SOURCE_IMAGE_HEIGHT: ${image.height}');
-    print('IMAGE_ROTATION: $inputRotationQuarterTurns');
-
+    _lastRgbFrame = null;
     final bytes = await _convertCameraImageToBytes(
       image,
       inputRotationQuarterTurns: inputRotationQuarterTurns,
+      onRgbReady: onRgbReady,
     );
     if (bytes == null) {
       print('INFERENCE_CONVERSION_FAILED');
       return [];
     }
 
-    print('INFERENCE_BYTES_SIZE: ${bytes.length}');
-
-    final results = await detect(bytes);
-    print('INFERENCE_RESULTS_COUNT: ${results.length}');
+    final results = await detect(
+      bytes,
+      publish: publish,
+      sourceSize: _detectionInputSize,
+    );
     return results;
   }
 
@@ -204,83 +189,19 @@ class ObjectDetectionService with ChangeNotifier {
   Future<Uint8List?> _convertCameraImageToBytes(
     CameraImage image, {
     int inputRotationQuarterTurns = 0,
+    void Function(RgbFrame)? onRgbReady,
   }) async {
     if (image.format.group != ImageFormatGroup.yuv420) {
       print('YUV_FORMAT_UNEXPECTED: ${image.format.group}');
       return null;
     }
 
-    final yPlane = image.planes[0];
-    final uPlane = image.planes[1];
-    final vPlane = image.planes[2];
-
-    // Convert YUV to RGB
-    final width = image.width;
-    final height = image.height;
-    final rgbBytes = Uint8List(width * height * 3);
-
-    int rgbIndex = 0;
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
-        final int yValue = yPlane.bytes[y * yPlane.bytesPerRow + x];
-        final int uvX = x ~/ 2;
-        final int uvY = y ~/ 2;
-
-        final int uValue = uPlane.bytes[uvY * uPlane.bytesPerRow + uvX] - 128;
-        final int vValue = vPlane.bytes[uvY * vPlane.bytesPerRow + uvX] - 128;
-
-        final int r = (yValue + 1.370705 * vValue).toInt().clamp(0, 255);
-        final int g = (yValue - 0.337633 * uValue - 0.698001 * vValue).toInt().clamp(0, 255);
-        final int b = (yValue + 1.732446 * uValue).toInt().clamp(0, 255);
-
-        rgbBytes[rgbIndex++] = r;
-        rgbBytes[rgbIndex++] = g;
-        rgbBytes[rgbIndex++] = b;
-      }
-    }
-
-    int rgbWidth = width;
-    int rgbHeight = height;
-    Uint8List rgb = rgbBytes;
-    final int turns = inputRotationQuarterTurns % 4;
-
-    // Rotate the RGB frame so the model input matches the upright preview
-    // orientation. Quarter turns are clockwise. Documented transform:
-    //   source: CameraImage WxH in sensor coordinates (landscape on Android
-    //           rear cameras, sensorOrientation=90 -> 1 quarter turn CW)
-    //   rotation: turns * 90deg clockwise
-    //   result: portrait frame with dimensions swapped when turns is odd.
-    if (turns != 0) {
-      rgb = _rotateRgbCw(rgbBytes, width, height, turns);
-      if (turns % 2 == 1) {
-        rgbWidth = height;
-        rgbHeight = width;
-      }
-      print('YOLO_ROTATED_INPUT_SIZE: ${rgbWidth}x$rgbHeight');
-    }
-
-    print('YOLO_INPUT_WIDTH: $rgbWidth');
-    print('YOLO_INPUT_HEIGHT: $rgbHeight');
+    final (frame, rgba) = onRgbReady == null
+        ? _prepareYuv((image, inputRotationQuarterTurns))
+        : await compute(_prepareYuv, (image, inputRotationQuarterTurns));
+    final rgbWidth = frame.width, rgbHeight = frame.height;
     _detectionInputSize = Size(rgbWidth.toDouble(), rgbHeight.toDouble());
-
-    // Hand the already-rotated RGB buffer (no second conversion, no copy) to
-    // the depth pipeline so depth cells share the EXACT coordinate space of
-    // the YOLO boxes.
-    _lastRgbFrame = RgbFrame(
-      rgb: rgb,
-      width: rgbWidth,
-      height: rgbHeight,
-    );
-
-    // Pad RGB -> RGBA so the frame can be handed to the engine as a pixels
-    // buffer, then encode PNG for the native BitmapFactory decoder.
-    final Uint8List rgba = Uint8List(rgbWidth * rgbHeight * 4);
-    for (int i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
-      rgba[j] = rgb[i];
-      rgba[j + 1] = rgb[i + 1];
-      rgba[j + 2] = rgb[i + 2];
-      rgba[j + 3] = 255;
-    }
+    onRgbReady?.call(frame);
 
     final Completer<ui.Image> completer = Completer<ui.Image>();
     try {
@@ -297,57 +218,21 @@ class ObjectDetectionService with ChangeNotifier {
     }
 
     final ui.Image uiImage = await completer.future;
-    final ByteData? pngData =
-        await uiImage.toByteData(format: ui.ImageByteFormat.png);
+    final ByteData? pngData = await uiImage.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
     uiImage.dispose();
 
     if (pngData == null) {
       print('YOLO_ENCODE_FAILED: null png data');
       return null;
     }
+    // Hand the already-rotated RGB buffer (no second conversion, no copy) to
+    // the depth pipeline so depth cells share the EXACT coordinate space of
+    // the YOLO boxes.
+    _lastRgbFrame = frame;
+
     return pngData.buffer.asUint8List();
-  }
-
-  /// Rotates a row-major RGB byte buffer [quarterTurns] times clockwise.
-  ///
-  /// A single 90-degree clockwise rotation maps (x, y) -> (height - 1 - y, x)
-  /// and swaps the buffer dimensions. The number of turns is applied
-  /// cumulatively onto the buffer produced by the previous turn.
-  Uint8List _rotateRgbCw(
-    Uint8List rgb,
-    int width,
-    int height,
-    int quarterTurns,
-  ) {
-    var bytes = rgb;
-    var w = width;
-    var h = height;
-
-    for (var turn = 0; turn < quarterTurns % 4; turn++) {
-      final inWidth = w;
-      final inHeight = h;
-      final rotated = Uint8List(inWidth * inHeight * 3);
-
-      for (var y = 0; y < inHeight; y++) {
-        for (var x = 0; x < inWidth; x++) {
-          final src = (y * inWidth + x) * 3;
-
-          final dx = inHeight - 1 - y;
-          final dy = x;
-          final dst = (dy * inHeight + dx) * 3;
-
-          rotated[dst] = bytes[src];
-          rotated[dst + 1] = bytes[src + 1];
-          rotated[dst + 2] = bytes[src + 2];
-        }
-      }
-
-      w = inHeight;
-      h = inWidth;
-      bytes = rotated;
-    }
-
-    return bytes;
   }
 
   /// Clear current results
@@ -366,6 +251,7 @@ class ObjectDetectionService with ChangeNotifier {
 
   /// Stop inference (clears current results)
   void stop() {
+    _lastRgbFrame = null;
     clearResults();
   }
 
@@ -378,4 +264,67 @@ class ObjectDetectionService with ChangeNotifier {
     _errorMessage = null;
     super.dispose();
   }
+}
+
+/// Both models consume this upright image. Navigation performs the conversion
+/// outside the UI isolate and starts depth before PNG encoding for YOLO.
+(RgbFrame, Uint8List) _prepareYuv((CameraImage, int) args) {
+  final image = args.$1;
+  final yPlane = image.planes[0];
+  final uPlane = image.planes[1];
+  final vPlane = image.planes[2];
+
+  // Convert YUV to RGB
+  final width = image.width;
+  final height = image.height;
+  final turns = args.$2 % 4;
+  final rgbWidth = turns.isOdd ? height : width;
+  final rgbHeight = turns.isOdd ? width : height;
+  final rgb = Uint8List(width * height * 3);
+  final uStride = uPlane.bytesPerPixel ?? 1;
+  final vStride = vPlane.bytesPerPixel ?? 1;
+  final yStride = yPlane.bytesPerPixel ?? 1;
+  final step = [1, height, -1, -height][turns] * 3;
+  for (int y = 0; y < height; y++) {
+    var dest =
+        switch (turns) {
+          0 => y * width,
+          1 => height - 1 - y,
+          2 => (height - y) * width - 1,
+          _ => (width - 1) * height + y,
+        } *
+        3;
+    for (int x = 0; x < width; x++, dest += step) {
+      final int yValue = yPlane.bytes[y * yPlane.bytesPerRow + x * yStride];
+      final int uvX = x ~/ 2;
+      final int uvY = y ~/ 2;
+
+      final int uValue =
+          uPlane.bytes[uvY * uPlane.bytesPerRow + uvX * uStride] - 128;
+      final int vValue =
+          vPlane.bytes[uvY * vPlane.bytesPerRow + uvX * vStride] - 128;
+
+      final int r = (yValue + 1.370705 * vValue).toInt().clamp(0, 255);
+      final int g = (yValue - 0.337633 * uValue - 0.698001 * vValue)
+          .toInt()
+          .clamp(0, 255);
+      final int b = (yValue + 1.732446 * uValue).toInt().clamp(0, 255);
+
+      rgb[dest] = r;
+      rgb[dest + 1] = g;
+      rgb[dest + 2] = b;
+    }
+  }
+
+  // Pad RGB -> RGBA so the frame can be handed to the engine as a pixels
+  // buffer, then encode PNG for the native BitmapFactory decoder.
+  final Uint8List rgba = Uint8List(rgbWidth * rgbHeight * 4);
+  for (int i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+    rgba[j] = rgb[i];
+    rgba[j + 1] = rgb[i + 1];
+    rgba[j + 2] = rgb[i + 2];
+    rgba[j + 3] = 255;
+  }
+
+  return (RgbFrame(rgb: rgb, width: rgbWidth, height: rgbHeight), rgba);
 }

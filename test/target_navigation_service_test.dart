@@ -273,7 +273,7 @@ void main() {
       expect(service.phase, TargetSearchPhase.tracking);
       expect(
         service.drainMessages().single,
-        'Chair detected, 2.4 meters ahead.',
+        'Chair detected, approximately 2.5 metres ahead.',
       );
     });
 
@@ -309,7 +309,7 @@ void main() {
       ]);
       expect(
         service.drainMessages().single,
-        'Chair detected, 1.8 meters ahead.',
+        'Chair detected, approximately 2 metres ahead.',
       );
     });
 
@@ -338,7 +338,7 @@ void main() {
       frame([_obj('chair', position: ObjectPosition.right, meters: 2.0)]);
       expect(
         service.drainMessages().single,
-        'Chair is 2.0 meters to your right.',
+        'Chair is approximately 2 metres to your right.',
       );
 
       // Unchanged: nothing to say.
@@ -355,7 +355,7 @@ void main() {
       frame([_obj('chair', position: ObjectPosition.left, meters: 1.2)]);
       expect(
         service.drainMessages().single,
-        'Chair is 1.2 meters to your left.',
+        'Chair is approximately one metre to your left.',
       );
     });
 
@@ -391,17 +391,17 @@ void main() {
 
       // Establish the spoken baseline.
       frame([_obj('chair', position: ObjectPosition.center, meters: 3.0)]);
-      expect(service.drainMessages().single, 'Chair is 3.0 meters ahead.');
+      expect(service.drainMessages().single, 'Chair is approximately 3 metres ahead.');
 
       // 0.2 m of drift, past the cooldown, is still not worth a sentence.
       now = now.add(const Duration(milliseconds: 4000));
       frame([_obj('chair', position: ObjectPosition.center, meters: 3.2)]);
       expect(service.drainMessages(), isEmpty);
 
-      // 0.3 m is.
+      // Crossing a different spoken distance after sufficient movement is.
       now = now.add(const Duration(milliseconds: 4000));
-      frame([_obj('chair', position: ObjectPosition.center, meters: 3.3)]);
-      expect(service.drainMessages().single, 'Chair is 3.3 meters ahead.');
+      frame([_obj('chair', position: ObjectPosition.center, meters: 3.6)]);
+      expect(service.drainMessages().single, 'Chair is approximately 4 metres ahead.');
       expect(TargetNavigationService.distanceChangeThresholdMeters, 0.3);
     });
 
@@ -590,7 +590,7 @@ void main() {
       frame([_obj('chair', position: ObjectPosition.center, meters: 2.4)]);
       expect(
         service.drainMessages().single,
-        'Chair detected, 2.4 meters ahead.',
+        'Chair detected, approximately 2.5 metres ahead.',
       );
     });
 

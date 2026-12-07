@@ -4,7 +4,7 @@ class AdaptiveModelSchedule {
   int _pressure = 0;
   int _fastSamples = 0;
   int get pressure => _pressure;
-  Duration get depthInterval => Duration(milliseconds: 1000 + _pressure * 500);
+  Duration get depthInterval => Duration(milliseconds: 180 + _pressure * 55);
   Duration get segmentationInterval => Duration(seconds: 3 + _pressure * 2);
   Duration get sceneInterval => Duration(seconds: 12 + _pressure * 4);
   void observeDetector(Duration elapsed) =>

@@ -1,3 +1,7 @@
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
+
+import '../widgets/double_tap_start_region.dart';
 import 'clothing_assistant_screen.dart';
 import '../services/clothing_colour_service.dart';
 
@@ -115,6 +119,59 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   /// Guards the one-way transition into Currency Recognition so a repeated
   /// command cannot push two copies of the screen while the first is opening.
   bool _currencyOpening = false;
+  bool _faceRouteOpening = false;
+  final _addArrow = GlobalKey(), _facesArrow = GlobalKey();
+
+  Future<void> _openFaceRoute(Future<void> Function() open) async {
+    if (_faceRouteOpening ||
+        _currencyOpening ||
+        ModalRoute.of(context)?.isCurrent == false)
+      return;
+    _faceRouteOpening = true;
+    try {
+      await _voiceCommand.cancel();
+      if (!mounted) return;
+      if (_recognizing) _stopRecognition();
+      await open();
+    } finally {
+      _faceRouteOpening = false;
+    }
+  }
+
+  bool _holdClaimed = false;
+  Widget _arrowCard(bool add, Widget content) => Stack(
+    children: [
+      content,
+      Positioned(
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: 48,
+        child: Semantics(
+          label: add ? 'Add Person' : 'Registered Faces',
+          button: true,
+          enabled: !_recognizing,
+          child: Listener(
+            key: add ? _addArrow : _facesArrow,
+
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () {},
+              onTap: _recognizing
+                  ? null
+                  : () {
+                      if (!_holdClaimed)
+                        _openFaceRoute(
+                          add ? _openRegistration : _openRegisteredFaces,
+                        );
+                      _holdClaimed = false;
+                    },
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 
   // ------------------------------------------------------------
   // SWIPE NAVIGATION: return to Look & Navigate (Home)
@@ -320,7 +377,7 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
 
   Future<void> _startRecognition() async {
     print('FAMILIAR_FACES_START_PRESSED');
-    if (_recognizing) return;
+    if (_recognizing || _faceRouteOpening || _currencyOpening) return;
     // Refuse before touching the camera rather than starting and immediately
     // tearing down: turning the setting off must not leave the camera running.
     if (!_recognitionAllowed) {
@@ -577,54 +634,60 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
                   _buildHeader(compact),
 
                   Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        compact ? 14 : 18,
-                        8,
-                        compact ? 14 : 18,
-                        compact ? 10 : 16,
-                      ),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            flex: 6,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(22),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  // Live camera, revealed when the title card is
-                                  // dismissed (same rectangle as Navigate).
-                                  ExcludeSemantics(
-                                    excluding: _showTitleCard,
-                                    child: _buildCameraStage(),
-                                  ),
+                    child: DoubleTapStartRegion(
+                      onStart: !_recognizing && !_faceRouteOpening
+                          ? _startRecognition
+                          : null,
+                      excluded: [_addArrow, _facesArrow],
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 14 : 18,
+                          8,
+                          compact ? 14 : 18,
+                          compact ? 10 : 16,
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // Live camera, revealed when the title card is
+                                    // dismissed (same rectangle as Navigate).
+                                    ExcludeSemantics(
+                                      excluding: _showTitleCard,
+                                      child: _buildCameraStage(),
+                                    ),
 
-                                  if (_showTitleCard)
-                                    _FfTitleCard(animation: _introController),
-                                ],
+                                    if (_showTitleCard)
+                                      _FfTitleCard(animation: _introController),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildAddPersonCard(compact),
+                            _buildAddPersonCard(compact),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildRegisteredFacesCard(compact),
+                            _buildRegisteredFacesCard(compact),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildNextActionCard(compact, unavailable),
+                            _buildNextActionCard(compact, unavailable),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildBottomControls(compact),
+                            _buildBottomControls(compact),
 
-                          _speechWebViewHost(),
-                        ],
+                            _speechWebViewHost(),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -646,15 +709,26 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   // started.
 
   Widget _buildVoiceActivationArea(Widget familiarFaces) {
-    return PressAndHoldVoiceRegion(
-      controller: _voiceCommand,
-      enabled: true,
-      child: Stack(
-        children: <Widget>[
-          familiarFaces,
-          // Above everything, transparent, purely decorative.
-          Positioned.fill(child: VoiceSearchOverlay(controller: _voiceCommand)),
-        ],
+    return Listener(
+      onPointerDown: (_) => _holdClaimed = false,
+      onPointerUp: (_) => scheduleMicrotask(() => _holdClaimed = false),
+      onPointerCancel: (_) => _holdClaimed = false,
+      child: PressAndHoldVoiceRegion(
+        controller: _voiceCommand,
+        enabled: true,
+        onBeginHold: () {
+          _holdClaimed = true;
+          _voice.stop();
+        },
+        child: Stack(
+          children: <Widget>[
+            familiarFaces,
+            // Above everything, transparent, purely decorative.
+            Positioned.fill(
+              child: VoiceSearchOverlay(controller: _voiceCommand),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -663,14 +737,39 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   /// main screen, before any recognition run exists; this screen owns no other
   /// voice commands, so anything else is left alone.
   void _onVoiceCommand(String transcript) {
+    final words = transcript
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z ]'), '')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (const {
+      'add person',
+      'add a person',
+      'add new person',
+      'register a person',
+      'register a new face',
+    }.contains(words)) {
+      unawaited(_openFaceRoute(_openRegistration));
+      return;
+    }
+    if (const {
+      'registered faces',
+      'show registered faces',
+      'open registered faces',
+      'view registered faces',
+      'registered people',
+    }.contains(words)) {
+      unawaited(_openFaceRoute(_openRegisteredFaces));
+      return;
+    }
     if (isClothingCommand(transcript)) {
       unawaited(_openCurrencyRecognition(clothing: true));
       return;
     }
     if (CurrencyCommandParser.matches(transcript)) {
-      unawaited(
-        _openCurrencyRecognition(),
-      );
+      unawaited(_openCurrencyRecognition());
+    } else {
+      _onVoiceCommandFailure(VoiceCommandFailure.nothingHeard);
     }
   }
 
@@ -690,10 +789,8 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   /// would fight over one stream. The assistant's own listening session is
   /// closed before the handover so the currency screen starts with a free
   /// microphone.
-  Future<void> _openCurrencyRecognition({
-    bool clothing = false,
-  }) async {
-    if (_currencyOpening) return;
+  Future<void> _openCurrencyRecognition({bool clothing = false}) async {
+    if (_currencyOpening || _faceRouteOpening) return;
     _currencyOpening = true;
     try {
       await _voiceCommand.cancel();
@@ -922,80 +1019,75 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   // ------------------------------------------------------------
 
   Widget _buildAddPersonCard(bool compact) {
-    return Semantics(
-      button: true,
-      label: 'Add Person. Register a new face to recognize.',
-      child: Opacity(
-        opacity: _recognizing ? 0.45 : 1,
-        child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0xFFE4E7EC)),
-          ),
-          child: InkWell(
-            onTap: _recognizing ? null : _openRegistration,
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 14 : 18,
-                vertical: compact ? 10 : 13,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: compact ? 40 : 46,
-                    height: compact ? 40 : 46,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF5FF),
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(
-                      Icons.person_add_alt_1_rounded,
-                      color: const Color(0xFF175CD3),
-                      size: compact ? 21 : 24,
-                    ),
+    return Opacity(
+      opacity: _recognizing ? 0.45 : 1,
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFE4E7EC)),
+        ),
+        child: _arrowCard(
+          true,
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 14 : 18,
+              vertical: compact ? 10 : 13,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: compact ? 40 : 46,
+                  height: compact ? 40 : 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF5FF),
+                    borderRadius: BorderRadius.circular(13),
                   ),
+                  child: Icon(
+                    Icons.person_add_alt_1_rounded,
+                    color: const Color(0xFF175CD3),
+                    size: compact ? 21 : 24,
+                  ),
+                ),
 
-                  const SizedBox(width: 12),
+                const SizedBox(width: 12),
 
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Add Person',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: compact ? 14 : 15,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFF182230),
-                          ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Add Person',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 14 : 15,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF182230),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Register a new face to recognize',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: compact ? 11 : 12,
-                            color: const Color(0xFF667085),
-                          ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Register a new face to recognize',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 11 : 12,
+                          color: const Color(0xFF667085),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                ),
 
-                  const SizedBox(width: 8),
+                const SizedBox(width: 8),
 
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: const Color(0xFF98A2B3),
-                    size: compact ? 22 : 24,
-                  ),
-                ],
-              ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: const Color(0xFF98A2B3),
+                  size: compact ? 22 : 24,
+                ),
+              ],
             ),
           ),
         ),
@@ -1011,108 +1103,101 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
     return Consumer<FamiliarFaceService>(
       builder: (context, faceService, child) {
         final count = faceService.people.length;
-        return Semantics(
-          button: true,
-          label:
-              'Registered Faces. $count '
-              '${count == 1 ? 'person is' : 'people are'} registered.',
-          child: Opacity(
-            opacity: _recognizing ? 0.45 : 1,
-            child: Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: const BorderSide(color: Color(0xFFE4E7EC)),
-              ),
-              child: InkWell(
-                onTap: _recognizing ? null : _openRegisteredFaces,
-                borderRadius: BorderRadius.circular(18),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 14 : 18,
-                    vertical: compact ? 10 : 13,
-                  ),
-                  child: Row(
-                    children: [
+        return Opacity(
+          opacity: _recognizing ? 0.45 : 1,
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: Color(0xFFE4E7EC)),
+            ),
+            child: _arrowCard(
+              false,
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 18,
+                  vertical: compact ? 10 : 13,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: compact ? 40 : 46,
+                      height: compact ? 40 : 46,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF5FF),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(
+                        Icons.people_outline_rounded,
+                        color: const Color(0xFF175CD3),
+                        size: compact ? 21 : 24,
+                      ),
+                    ),
+
+                    const SizedBox(width: 12),
+
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Registered Faces',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: compact ? 14 : 15,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF182230),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            count == 0
+                                ? 'No one registered yet'
+                                : '$count '
+                                      '${count == 1 ? 'person is' : 'people are'} '
+                                      'recognizable',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: compact ? 11 : 12,
+                              color: const Color(0xFF667085),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    if (count > 0)
                       Container(
-                        width: compact ? 40 : 46,
-                        height: compact ? 40 : 46,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEFF5FF),
-                          borderRadius: BorderRadius.circular(13),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(
-                          Icons.people_outline_rounded,
-                          color: const Color(0xFF175CD3),
-                          size: compact ? 21 : 24,
+                        child: Text(
+                          '$count',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF175CD3),
+                          ),
                         ),
                       ),
 
-                      const SizedBox(width: 12),
+                    const SizedBox(width: 8),
 
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Registered Faces',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: compact ? 14 : 15,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF182230),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              count == 0
-                                  ? 'No one registered yet'
-                                  : '$count '
-                                        '${count == 1 ? 'person is' : 'people are'} '
-                                        'recognizable',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: compact ? 11 : 12,
-                                color: const Color(0xFF667085),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(width: 8),
-
-                      if (count > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF5FF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '$count',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF175CD3),
-                            ),
-                          ),
-                        ),
-
-                      const SizedBox(width: 8),
-
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: const Color(0xFF98A2B3),
-                        size: compact ? 22 : 24,
-                      ),
-                    ],
-                  ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: const Color(0xFF98A2B3),
+                      size: compact ? 22 : 24,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1204,12 +1289,25 @@ class _FamiliarFacesScreenState extends State<FamiliarFacesScreen>
   // PRIMARY BUTTON (RECOGNIZE <-> STOP RECOGNITION)
   // ------------------------------------------------------------
 
+  Duration? _startButtonTap;
   Widget _buildBottomControls(bool compact) {
     return SizedBox(
       width: double.infinity,
       height: compact ? 48 : 54,
       child: ElevatedButton.icon(
-        onPressed: _recognizing ? _stopRecognition : _startRecognition,
+        onPressed: () {
+          if (_holdClaimed) return;
+          final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+          if (_recognizing) {
+            if (_startButtonTap != null &&
+                now - _startButtonTap! < kDoubleTapTimeout)
+              return;
+            _stopRecognition();
+          } else {
+            _startButtonTap = now;
+            _startRecognition();
+          }
+        },
         style: ElevatedButton.styleFrom(
           backgroundColor: _recognizing
               ? const Color(0xFFD92D20)

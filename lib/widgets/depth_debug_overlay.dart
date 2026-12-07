@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/depth_scene.dart';
@@ -17,9 +19,7 @@ class DepthDebugOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: CustomPaint(
-        painter: _DepthDebugPainter(scene: scene),
-      ),
+      child: CustomPaint(painter: _DepthDebugPainter(scene: scene)),
     );
   }
 }
@@ -31,6 +31,8 @@ class _DepthDebugPainter extends CustomPainter {
 
   Color _tint(DepthBlockLevel level) {
     switch (level) {
+      case DepthBlockLevel.unknown:
+        return const Color(0xFF667085);
       case DepthBlockLevel.open:
         return const Color(0xFF198754);
       case DepthBlockLevel.partiallyBlocked:
@@ -51,9 +53,23 @@ class _DepthDebugPainter extends CustomPainter {
       color: Colors.white,
     );
 
-    const double top = 0.50;
-    const double bottom = 0.90;
+    final double top = scene.engineType == DepthEngineType.fastDepth
+        ? .30
+        : .50;
+    final double bottom = scene.engineType == DepthEngineType.fastDepth
+        ? .67
+        : .90;
 
+    final viewport = Offset.zero & size;
+    final metric = scene.engineType == DepthEngineType.fastDepth;
+    final grid = Size(
+      scene.depthMap.cols.toDouble(),
+      scene.depthMap.rows.toDouble(),
+    );
+    final scale = math.max(size.width / grid.width, size.height / grid.height);
+    final frame = metric
+        ? Alignment.center.inscribe(grid * scale, viewport)
+        : viewport;
     for (final PathRegionAssessment region in scene.regions) {
       final (double from, double to) = switch (region.region) {
         PathRegion.left => (0.0, 1.0 / 3.0),
@@ -63,11 +79,12 @@ class _DepthDebugPainter extends CustomPainter {
       final Color color = _tint(region.blockLevel);
 
       final Rect band = Rect.fromLTRB(
-        size.width * from,
-        size.height * top,
-        size.width * to,
-        size.height * bottom,
-      );
+        frame.left + frame.width * from,
+        frame.top + frame.height * top,
+        frame.left + frame.width * to,
+        frame.top + frame.height * bottom,
+      ).intersect(viewport);
+      if (band.isEmpty) continue;
       fillPaint.color = color.withValues(alpha: 0.14);
       canvas.drawRect(band, fillPaint);
       bandPaint
@@ -75,24 +92,22 @@ class _DepthDebugPainter extends CustomPainter {
         ..strokeWidth = 2.0;
       canvas.drawRect(band, bandPaint);
 
-      final String label =
-          '${region.region.name.toUpperCase()} ${region.blockLevel.name.toUpperCase()}\n'
-          'open ${(region.openRatio * 100).round()}%  '
-          'near ${region.nearestDepth.toStringAsFixed(2)}';
+      final String label = scene.engineType == DepthEngineType.fastDepth
+          ? '${region.region.name.toUpperCase()} ${region.blockLevel.name.toUpperCase()}'
+          : '${region.region.name.toUpperCase()} ${region.blockLevel.name.toUpperCase()}\n'
+                'open ${(region.openRatio * 100).round()}%  '
+                'near ${region.nearestDepth.toStringAsFixed(2)}';
       final TextPainter tp = TextPainter(
         text: TextSpan(text: label, style: labelStyle),
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: size.width * (to - from));
-      tp.paint(
-        canvas,
-        Offset(size.width * from + 6, size.height * top + 6),
-      );
+      )..layout(maxWidth: band.width);
+      tp.paint(canvas, band.topLeft + const Offset(6, 6));
     }
 
     final String summary = scene.usedFallback
         ? 'DEPTH FALLBACK'
         : 'DEPTH ${scene.engineType.name.toUpperCase()} '
-            'conf ${(scene.overallConfidence * 100).round()}%';
+              'sample support ${(scene.overallConfidence * 100).round()}%';
     final TextPainter summaryTp = TextPainter(
       text: TextSpan(
         text: summary,
@@ -110,10 +125,7 @@ class _DepthDebugPainter extends CustomPainter {
       RRect.fromRectAndRadius(chip, const Radius.circular(10)),
       Paint()..color = const Color(0xCCFFFFFF),
     );
-    summaryTp.paint(
-      canvas,
-      Offset(chip.left + 6, chip.top + 3),
-    );
+    summaryTp.paint(canvas, Offset(chip.left + 6, chip.top + 3));
   }
 
   @override

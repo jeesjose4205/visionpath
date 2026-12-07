@@ -11,11 +11,9 @@ class PositionDetectionService {
 
     for (final obj in objects) {
       final ObjectPosition pos = ObjectPosition.fromCenterX(obj.centerX);
-      print('POSITION_ANALYSIS: ${obj.displayName} centerX=${obj.centerX.toStringAsFixed(3)} -> ${pos.label}');
       enriched.add(obj.copyWith(position: pos));
     }
 
-    print('POSITION_ANALYSIS_DONE: ${enriched.length} objects');
     return enriched;
   }
 }

@@ -89,6 +89,7 @@ class TargetNavigationService with ChangeNotifier {
 
   ObjectPosition? _position;
   double? _distanceMeters;
+  bool _atDetection = false;
   ObjectPosition? _lastGuidancePosition;
   String? _lastGuidanceBand;
 
@@ -98,7 +99,7 @@ class TargetNavigationService with ChangeNotifier {
 
   /// Queued event lines (found / lost / reached) — always delivered, in order,
   /// and never dropped because an obstacle took priority this frame.
-  final List<String> _events = <String>[];
+  final List<String Function()> _events = [];
 
   /// Latest non-event guidance line (position / distance update).
   String? _guidance;
@@ -400,6 +401,14 @@ class TargetNavigationService with ChangeNotifier {
   // Per-frame tracking
   // ------------------------------------------------------------------
 
+  /// Invalidate pending ranges without cancelling the user's object search.
+  void clearDepthGuidance() {
+    _distanceMeters = null;
+    _lastGuidanceMeters = null;
+    _guidance = null;
+    _lastGuidanceBand = null;
+  }
+
   /// Feed one analysed frame.
   ///
   /// [detections] are the enriched detections of this frame (position and
@@ -424,25 +433,28 @@ class TargetNavigationService with ChangeNotifier {
     if (!isActive) return;
 
     final DetectedObject? best = _nearestTarget(detections);
-    final bool pathClear = decision == NavigationDecision.forward;
+    final bool canDescribe =
+        decision != NavigationDecision.stop &&
+        decision != NavigationDecision.slow;
 
     if (best != null) {
       _lostCount = 0;
       _confirmCount++;
       _position = best.position ?? ObjectPosition.fromCenterX(best.centerX);
       _distanceMeters = best.distanceMeters;
+      _atDetection = best.distanceSource == DistanceSource.atDetection;
 
       if (!_confirmed && _confirmCount >= confirmationFrames) {
         _confirmed = true;
         _phase = TargetSearchPhase.tracking;
-        _events.add(_foundMessage());
+        _events.add(_foundMessage);
         print(
           'TARGET_NAV_FOUND: session=$_sessionId $_targetName '
           'pos=$_position dist=$_distanceMeters',
         );
       } else if (_confirmed) {
         if (_isReached(best)) {
-          _events.add('You have reached the $_targetName.');
+          _events.add(() => 'You have reached the $_targetName.');
           _phase = TargetSearchPhase.reached;
           _clearAfterReached = true;
           _confirmed = false;
@@ -452,6 +464,8 @@ class TargetNavigationService with ChangeNotifier {
         }
       }
     } else {
+      _distanceMeters = null;
+      _guidance = null;
       _confirmCount = 0;
       if (_confirmed) {
         _lostCount++;
@@ -461,18 +475,19 @@ class TargetNavigationService with ChangeNotifier {
           _phase = TargetSearchPhase.searching;
           _position = null;
           _distanceMeters = null;
-          _events.add("I can't see the $_targetName right now.");
+          _events.clear();
+          _events.add(() => "I can't see the $_targetName right now.");
           print('TARGET_NAV_LOST: session=$_sessionId $_targetName');
         }
       }
     }
 
-    if (pathClear) {
+    if (canDescribe) {
       if (_events.isNotEmpty) {
         // Events (found / lost / reached) are rare and important: they never
         // consume the guidance cooldown, so the first position or distance
         // update after "Found the chair" still comes through.
-        _enqueue(_events.removeAt(0));
+        _enqueue(_events.removeAt(0)());
         _guidance = null;
       } else if (_guidance != null && _cooldownElapsed()) {
         // Guidance repeats (a target flip-flopping between two sides at the
@@ -528,6 +543,7 @@ class TargetNavigationService with ChangeNotifier {
     final String where = _positionPhrase(_position);
     final String distance = _spokenDistance(_distanceMeters);
     if (distance.isEmpty) return '$_targetName detected, $where.';
+    if (_atDetection) return '$_targetName was $distance $where when detected.';
     return '$_targetName detected, $distance $where.';
   }
 
@@ -570,6 +586,9 @@ class TargetNavigationService with ChangeNotifier {
   /// service already speaks so a target and an obstacle read the same way:
   /// "Move slightly left. Chair is 2.8 meters to your left."
   String _approachSentence(DetectedObject target, String where, String spoken) {
+    if (target.distanceSource == DistanceSource.atDetection && spoken.isNotEmpty) {
+      return '$_targetName was $spoken $where when detected.';
+    }
     final String target_clause = spoken.isEmpty
         ? '$_targetName is $where.'
         : '$_targetName is $spoken $where.';
@@ -588,8 +607,9 @@ class TargetNavigationService with ChangeNotifier {
     if (meters == null) return false;
     final double? last = _lastGuidanceMeters;
     if (last == null) return true;
-    return (meters - last).abs() >=
-        distanceChangeThresholdMeters - _distanceEpsilon;
+    return spokenMetricDistance(meters) != spokenMetricDistance(last) &&
+        (meters - last).abs() >=
+            distanceChangeThresholdMeters - _distanceEpsilon;
   }
 
   /// Slack for the threshold comparison, well below any real movement.
@@ -674,6 +694,6 @@ class TargetNavigationService with ChangeNotifier {
 
   static String _spokenDistance(double? meters) {
     if (meters == null || !meters.isFinite || meters <= 0) return '';
-    return '${formatDistanceMeters(meters)} meters';
+    return spokenMetricDistance(meters);
   }
 }

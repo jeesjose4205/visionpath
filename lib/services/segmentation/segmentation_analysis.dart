@@ -22,9 +22,10 @@ class SegmentationSummary {
     required this.floorFraction,
     required this.doorFraction,
     required this.possiblePassage,
+    this.outdoorFraction = 0,
   });
   final List<SegmentationRegion> regions;
-  final double wallFraction, floorFraction, doorFraction;
+  final double wallFraction, floorFraction, doorFraction, outdoorFraction;
 
   /// Tentative image pattern, not a confirmed corridor or safe route.
   final bool possiblePassage;
@@ -45,8 +46,20 @@ SegmentationSummary analyzeSegmentation(
     throw ArgumentError('invalid segmentation mask');
   const surface = {4, 7, 10, 12, 14, 29, 30};
   const obstacle = {8, 11, 13, 16, 20, 21, 24, 31};
+  const outdoor = {
+    3,
+    7,
+    10,
+    12,
+    14,
+    17,
+    27,
+    30,
+  }; // ADE sky, road, grass, pavement, earth, mountain, sea, field.
+  var outside = 0;
   var wall = 0, floor = 0, door = 0;
   for (final id in mask) {
+    if (outdoor.contains(id)) outside++;
     if (id == 1) wall++;
     if (id == 4) floor++;
     if (id == 15) door++;
@@ -92,6 +105,7 @@ SegmentationSummary analyzeSegmentation(
     wallFraction: wall / mask.length,
     floorFraction: floor / mask.length,
     doorFraction: door / mask.length,
+    outdoorFraction: outside / mask.length,
     possiblePassage:
         middleCount > 0 &&
         leftWall / middleCount >= .35 &&

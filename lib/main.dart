@@ -56,9 +56,9 @@ class VisionPathApp extends StatelessWidget {
 
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider<CameraService>.value(value: CameraService()),
-        ChangeNotifierProvider<ObjectDetectionService>.value(
-          value: ObjectDetectionService(),
+        ChangeNotifierProvider<CameraService>(create: (_) => CameraService()),
+        ChangeNotifierProvider<ObjectDetectionService>(
+          create: (_) => ObjectDetectionService(),
         ),
         Provider<PositionDetectionService>.value(
           value: PositionDetectionService(),

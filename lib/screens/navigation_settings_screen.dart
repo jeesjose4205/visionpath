@@ -51,11 +51,8 @@ class NavigationSettingsScreen extends StatelessWidget {
                     SettingsToggle(
                       title: 'Depth Analysis',
                       description:
-                          'Use the on-device relative-depth engine to refine '
-                          'obstacle proximity and path blocking. When off or '
-                          'unavailable, the app falls back to box-size '
-                          'estimates. Depth is always relative, never exact '
-                          'distance.',
+                          'Estimate indoor object distances and look for nearby surfaces '
+                          'using the rear camera.',
                       value: s.depthAnalysisEnabled,
                       onChanged: (v) {
                         VibrationService.instance.selectionClick();
@@ -67,7 +64,7 @@ class NavigationSettingsScreen extends StatelessWidget {
                       title: 'Depth Debug Overlay',
                       description:
                           'Show the depth regions (LEFT / CENTER / RIGHT), '
-                          'blocking level and relative depth over the camera '
+                          'including detected surfaces and unknown regions over the camera '
                           'preview. For troubleshooting only.',
                       value: s.depthDebugOverlay,
                       onChanged: (v) {
@@ -85,9 +82,8 @@ class NavigationSettingsScreen extends StatelessWidget {
                     SettingsToggle(
                       title: 'Distance Estimates',
                       description:
-                          'Estimate each detected object\u2019s distance in '
-                          'meters below its bounding box. Distances are '
-                          'calibrated estimates, not exact measurements.',
+                          'Show and speak approximate distances in metres when the '
+                          'camera provides a usable estimate.',
                       value: s.metricDistanceEnabled,
                       onChanged: (v) {
                         VibrationService.instance.selectionClick();
@@ -99,7 +95,7 @@ class NavigationSettingsScreen extends StatelessWidget {
                       title: 'Phone Height',
                       description:
                           'How high the phone is typically held when '
-                          'navigating. Lower = closer-looking estimates.',
+                          'navigating. Helps distinguish the floor from an obstacle.',
                       selected: _heightLabel(s.cameraHeightMeters),
                       choices: const [
                         (label: '1.2 m (waist)', value: 'h12'),
@@ -120,7 +116,7 @@ class NavigationSettingsScreen extends StatelessWidget {
                       title: 'Phone Tilt',
                       description:
                           'How far the phone is pointed toward the floor. '
-                          'More tilt = objects read as nearer.',
+                          'Helps identify the floor when camera optics are available.',
                       selected: _tiltLabel(s.cameraPitchDegrees),
                       choices: const [
                         (label: '10\u00B0 (mostly level)', value: 't10'),

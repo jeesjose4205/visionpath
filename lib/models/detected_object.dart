@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'object_position.dart';
 import 'proximity_level.dart';
 
+enum DistanceSource { fastDepth, alternateRegion, retained, atDetection }
+
 /// DetectedObject represents an object detected by YOLO inference.
 ///
 /// All box coordinates are normalized to the [0.0, 1.0] range so the model is
@@ -36,6 +38,12 @@ class DetectedObject {
   /// should be presented as approximate.
   final double? distanceConfidence;
 
+  /// True when Navigation requested metres but the available depth was unusable.
+  final bool distanceUnavailable;
+  final int? depthTrackId;
+  final Duration? depthObservedAt;
+  final DistanceSource? distanceSource;
+
   /// Center X coordinate (normalized)
   final double centerX;
 
@@ -50,26 +58,47 @@ class DetectedObject {
     this.proximity,
     this.distanceMeters,
     this.distanceConfidence,
+    this.distanceUnavailable = false,
+    this.depthTrackId,
+    this.depthObservedAt,
+    this.distanceSource,
   }) : centerX = (boundingBox.left + boundingBox.right) / 2,
        centerY = (boundingBox.top + boundingBox.bottom) / 2;
 
   /// Create a copy with overridden derived-analysis fields.
   DetectedObject copyWith({
+    Rect? boundingBox,
     ObjectPosition? position,
     ProximityLevel? proximity,
     double? distanceMeters,
     double? distanceConfidence,
+    bool? distanceUnavailable,
+    int? depthTrackId,
+    Duration? depthObservedAt,
+    DistanceSource? distanceSource,
   }) {
     return DetectedObject(
       className: className,
       confidence: confidence,
-      boundingBox: boundingBox,
+      boundingBox: boundingBox ?? this.boundingBox,
       position: position ?? this.position,
       proximity: proximity ?? this.proximity,
       distanceMeters: distanceMeters ?? this.distanceMeters,
       distanceConfidence: distanceConfidence ?? this.distanceConfidence,
+      distanceUnavailable: distanceUnavailable ?? this.distanceUnavailable,
+      depthTrackId: depthTrackId ?? this.depthTrackId,
+      depthObservedAt: depthObservedAt ?? this.depthObservedAt,
+      distanceSource: distanceSource ?? this.distanceSource,
     );
   }
+
+  bool get crossesWalkingPath =>
+      boundingBox.left < .70 &&
+      boundingBox.right > .30 &&
+      (centerX >= .30 && centerX <= .70 ||
+          boundingBox.right.clamp(.30, .70) -
+                  boundingBox.left.clamp(.30, .70) >=
+              .08);
 
   /// True when this detection carries a valid metric estimate.
   bool get hasDistance => distanceMeters != null;
@@ -77,7 +106,10 @@ class DetectedObject {
   /// True when the distance estimate is low-confidence and must be presented
   /// as approximate rather than precise.
   bool get distanceLowConfidence =>
-      distanceConfidence != null && distanceConfidence! < 0.35;
+      distanceConfidence != null && distanceConfidence! < 0.35 ||
+      distanceSource == DistanceSource.alternateRegion ||
+      distanceSource == DistanceSource.fastDepth &&
+          (distanceConfidence ?? 1) <= .65;
 
   /// "2.4 m" style plain value, or null when no metric estimate exists.
   /// No approximation marker: used for spoken announcements as-is.
@@ -92,6 +124,9 @@ class DetectedObject {
   String? get distanceLabel {
     final String? value = distanceValueText;
     if (value == null) return null;
+    if (distanceSource == DistanceSource.atDetection)
+      return '$value at detection';
+    if (distanceSource == DistanceSource.retained) return '$value (recent)';
     return distanceLowConfidence ? '≈ $value' : value;
   }
 
@@ -139,4 +174,20 @@ String formatDistanceMeters(double meters) {
   if (meters >= 10) return meters.toStringAsFixed(0);
   if (meters >= 0.5) return meters.toStringAsFixed(1);
   return meters.toStringAsFixed(2);
+}
+
+/// Coarse speech units. Safety bands always use the original measurement.
+String spokenMetricDistance(double meters) {
+  if (!meters.isFinite || meters <= 0) return '';
+  if (meters < .375) return 'less than half a metre';
+  final rounded = meters < 3
+      ? (meters * 2).round() / 2
+      : meters.roundToDouble();
+  if (rounded == .5) return 'approximately half a metre';
+  if (rounded == 1) return 'approximately one metre';
+  if (rounded == 1.5) return 'approximately one and a half metres';
+  final value = rounded == rounded.roundToDouble()
+      ? rounded.toInt().toString()
+      : rounded.toString();
+  return 'approximately $value metres';
 }

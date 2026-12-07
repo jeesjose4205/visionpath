@@ -57,6 +57,8 @@ flutter:
     - assets/ml/currency_notes_yolo_labels.txt
     - assets/ml/deeplab_ade20k32.tflite
     - assets/ml/deeplab_ade20k32_LICENSE.txt
+    - assets/ml/fastdepth224.tflite
+    - assets/ml/fastdepth_LICENSE.txt
     - assets/ml/midas_LICENSE.txt
     - assets/ml/midas_v21_small.tflite
     - assets/ml/mobilefacenet.tflite

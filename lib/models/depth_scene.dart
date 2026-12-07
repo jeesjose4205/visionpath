@@ -7,10 +7,10 @@ import 'rgb_frame.dart';
 enum PathRegion { left, center, right }
 
 /// How blocked a walking region appears from depth evidence alone.
-enum DepthBlockLevel { open, partiallyBlocked, blocked }
+enum DepthBlockLevel { open, partiallyBlocked, blocked, unknown }
 
 /// Which depth approach produced a scene.
-enum DepthEngineType { geometric, fallback }
+enum DepthEngineType { geometric, fallback, fastDepth }
 
 /// Depth assessment for one walking region (LEFT / CENTER / RIGHT).
 class PathRegionAssessment {
@@ -91,7 +91,9 @@ class DepthScene {
   bool get bothSidesBlocked {
     final PathRegionAssessment left = regionOf(PathRegion.left);
     final PathRegionAssessment right = regionOf(PathRegion.right);
-    return left.blockLevel != DepthBlockLevel.open &&
-        right.blockLevel != DepthBlockLevel.open;
+    bool blocked(PathRegionAssessment r) =>
+        r.blockLevel == DepthBlockLevel.blocked ||
+        r.blockLevel == DepthBlockLevel.partiallyBlocked;
+    return blocked(left) && blocked(right);
   }
 }

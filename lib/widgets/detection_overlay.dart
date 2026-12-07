@@ -35,14 +35,9 @@ class DetectionOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    print('DetectionOverlay.build: Results count: ${results.length}');
-
     if (results.isEmpty) {
-      print('DetectionOverlay.build: No results - returning SizedBox.shrink');
       return const SizedBox.shrink();
     }
-
-    print('DetectionOverlay.build: Creating _DetectionPainter with ${results.length} results');
 
     return CustomPaint(
       painter: _DetectionPainter(
@@ -74,8 +69,6 @@ class _DetectionPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    print('DetectionOverlay._DetectionPainter.paint: Size=$size, Results count=${results.length}');
-
     if (results.isEmpty) return;
 
     final paint = Paint()
@@ -96,10 +89,8 @@ class _DetectionPainter extends CustomPainter {
     // with a uniform cover fit: both axes scaled by the same factor and the
     // overflow cropped symmetrically. Applying the same scale + offset here
     // keeps every box glued to the visible video geometry.
-    final Size sourceSize = inputSize ?? Size(previewSize.height, previewSize.width);
-
-    print('DetectionOverlay._DetectionPainter.paint: PREVIEW_WIDTH=$size.width');
-    print('DetectionOverlay._DetectionPainter.paint: PREVIEW_HEIGHT=${size.height}');
+    final Size sourceSize =
+        inputSize ?? Size(previewSize.height, previewSize.width);
 
     final double scale = math.max(
       size.width / sourceSize.width,
@@ -110,36 +101,13 @@ class _DetectionPainter extends CustomPainter {
     final double offsetX = (size.width - fittedWidth) / 2;
     final double offsetY = (size.height - fittedHeight) / 2;
 
-    print('DetectionOverlay._DetectionPainter.paint: SCALE=$scale');
-    print('DetectionOverlay._DetectionPainter.paint: OFFSET_X=$offsetX');
-    print('DetectionOverlay._DetectionPainter.paint: OFFSET_Y=$offsetY');
-
     for (final result in results) {
       final box = result.boundingBox;
-
-      final rawLeft = box.left;
-      final rawTop = box.top;
-      final rawRight = box.right;
-      final rawBottom = box.bottom;
-
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_LEFT=$rawLeft');
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_TOP=$rawTop');
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_RIGHT=$rawRight');
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_BOTTOM=$rawBottom');
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_WIDTH=${rawRight - rawLeft}');
-      print('DetectionOverlay._DetectionPainter.paint: RAW_BOX_HEIGHT=${rawBottom - rawTop}');
 
       final left = offsetX + box.left * fittedWidth;
       final top = offsetY + box.top * fittedHeight;
       final right = offsetX + box.right * fittedWidth;
       final bottom = offsetY + box.bottom * fittedHeight;
-
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_LEFT=$left');
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_TOP=$top');
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_RIGHT=$right');
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_BOTTOM=$bottom');
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_WIDTH=${right - left}');
-      print('DetectionOverlay._DetectionPainter.paint: DISPLAY_BOX_HEIGHT=${bottom - top}');
 
       // Draw bounding box
       canvas.drawRect(
@@ -147,12 +115,13 @@ class _DetectionPainter extends CustomPainter {
         paint,
       );
 
-// Draw label below bounding box (not above)
+      // Draw label below bounding box (not above)
       final String posLabel = showPosition && result.position != null
           ? '   ${result.position!.label}'
           : '';
-      final String confLabel =
-          showConfidence ? ' ${(_formatConfidence(result.confidence))}' : '';
+      final String confLabel = showConfidence
+          ? ' ${(_formatConfidence(result.confidence))}'
+          : '';
       final String label = '${result.displayName}$posLabel$confLabel';
 
       final textPainter = TextPainter(
@@ -167,7 +136,9 @@ class _DetectionPainter extends CustomPainter {
       // Only rendered when the depth pipeline attached a metric value — it is
       // never invented here. Low-confidence reads carry an "≈" prefix.
       TextPainter? distancePainter;
-      final String? distanceText = result.distanceLabel;
+      final String? distanceText =
+          result.distanceLabel ??
+          (result.distanceUnavailable ? 'Distance unavailable' : null);
       if (distanceText != null) {
         distancePainter = TextPainter(
           text: TextSpan(
@@ -189,7 +160,7 @@ class _DetectionPainter extends CustomPainter {
           math.max(textPainter.width, distancePainter?.width ?? 0) + 12;
       final double labelHeight =
           (textPainter.height + (distanceHeight > 0 ? distanceHeight + 4 : 0)) +
-              8;
+          8;
 
       // Draw label background BELOW the bounding box
       canvas.drawRect(
@@ -198,10 +169,7 @@ class _DetectionPainter extends CustomPainter {
       );
 
       // Draw label text
-      textPainter.paint(
-        canvas,
-        Offset(left + 6, bottom + 6),
-      );
+      textPainter.paint(canvas, Offset(left + 6, bottom + 6));
 
       // Draw distance line under the label
       if (distancePainter != null) {
@@ -220,7 +188,6 @@ class _DetectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DetectionPainter oldDelegate) {
-    print('DetectionOverlay._DetectionPainter.shouldRepaint: ${oldDelegate.results != results}');
     return oldDelegate.results != results || oldDelegate.inputSize != inputSize;
   }
 }

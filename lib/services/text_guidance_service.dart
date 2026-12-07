@@ -3,7 +3,7 @@ import 'dart:ui';
 
 /// Position of the text relative to the frame, used to pick the next spoken
 /// instruction.
-enum GuidanceDirection { closer, farther, left, right, up, down }
+enum GuidanceDirection { closer, farther, left, right, up, down, dark, focus }
 
 /// Output of one guidance analysis pass.
 class TextGuidance {
@@ -38,27 +38,33 @@ enum GuidancePhase { searching, moving, holding, ready }
 /// are first-pass constants that can be tuned after device testing — they are
 /// deliberately isolated here.
 class TextGuidanceService {
-  // Framing thresholds, in normalized portrait coordinates.
-  static const double _minWidth = 0.30; // below -> text is far away
-  static const double _maxWidth = 0.88; // above -> text fills the frame
-  static const double _leftEdge = 0.36;
-  static const double _rightEdge = 0.64;
-  static const double _topEdge = 0.26;
-  static const double _bottomEdge = 0.72;
-
-  // Consecutive framed frames required before declaring READY.
-  static const int _holdFramesForReady = 5;
+  static const int _holdFramesForReady = 2;
 
   int _holdCount = 0;
   String? _lastSpokenKey;
   Rect? _prevRegion;
 
   /// Analyze normalized block regions and return the guidance for the frame.
-  TextGuidance analyze(List<Rect> regions) {
+  TextGuidance analyze(
+    List<Rect> regions, {
+    Size imageSize = const Size(960, 960),
+    bool dark = false,
+    bool blurred = false,
+  }) {
     final valid = regions
         .where((r) => r.width > 0.001 && r.height > 0.001)
         .toList();
 
+    if (dark) {
+      _holdCount = 0;
+      _prevRegion = null;
+      return const TextGuidance(
+        phase: GuidancePhase.moving,
+        direction: GuidanceDirection.dark,
+        blockCount: 0,
+        coverage: 0,
+      );
+    }
     if (valid.isEmpty) {
       _holdCount = 0;
       _prevRegion = null;
@@ -76,12 +82,25 @@ class TextGuidanceService {
       right = max(right, r.right.clamp(0.0, 1.0));
       bottom = max(bottom, r.bottom.clamp(0.0, 1.0));
     }
-    // Time-smooth the union region so the live overlay and the centering
-    // decisions do not jitter frame-to-frame.
-    final rect = _smoothRegion(Rect.fromLTRB(left, top, right, bottom));
+    // Compare observed corners before counting another stable frame.
+    final rect = Rect.fromLTRB(left, top, right, bottom);
+    final previous = _prevRegion;
+    _prevRegion = rect;
+    final tolerance = imageSize.longestSide * .035;
+    double movement(Offset delta) => Offset(
+      delta.dx * imageSize.width,
+      delta.dy * imageSize.height,
+    ).distance;
+    if (previous == null ||
+        movement(previous.topLeft - rect.topLeft) > tolerance ||
+        movement(previous.bottomRight - rect.bottomRight) > tolerance) {
+      _holdCount = 0;
+    }
     final width = rect.width;
     final status = _moving(
-      direction: _pickDirection(rect),
+      direction: blurred
+          ? GuidanceDirection.focus
+          : _pickDirection(rect, imageSize),
       rect: rect,
       blockCount: valid.length,
     );
@@ -104,17 +123,20 @@ class TextGuidanceService {
     );
   }
 
-  GuidanceDirection? _pickDirection(Rect rect) {
-    final width = rect.width;
-    final cx = rect.center.dx;
-    final cy = rect.center.dy;
-
-    if (width < _minWidth) return GuidanceDirection.closer;
-    if (width > _maxWidth) return GuidanceDirection.farther;
-    if (cx < _leftEdge) return GuidanceDirection.left;
-    if (cx > _rightEdge) return GuidanceDirection.right;
-    if (cy < _topEdge) return GuidanceDirection.up;
-    if (cy > _bottomEdge) return GuidanceDirection.down;
+  GuidanceDirection? _pickDirection(Rect rect, Size size) {
+    if (max(rect.width * size.width, rect.height * size.height) < size.longestSide * .018)
+      return GuidanceDirection.closer;
+    // Only flag actual border contact. A complete line can legitimately span
+    // nearly the entire short dimension of a portrait frame.
+    final left = rect.left * size.width < 1,
+        right = (1 - rect.right) * size.width < 1;
+    final top = rect.top * size.height < 1,
+        bottom = (1 - rect.bottom) * size.height < 1;
+    if ((left && right) || (top && bottom)) return GuidanceDirection.farther;
+    if (left) return GuidanceDirection.left;
+    if (right) return GuidanceDirection.right;
+    if (top) return GuidanceDirection.up;
+    if (bottom) return GuidanceDirection.down;
     return null;
   }
 
@@ -132,25 +154,6 @@ class TextGuidanceService {
     );
   }
 
-  /// Time-smooth the region toward its previous value to damp frame-to-frame
-  /// jitter of both the overlay and the centering decisions.
-  Rect _smoothRegion(Rect current) {
-    final Rect? prev = _prevRegion;
-    if (prev == null) {
-      _prevRegion = current;
-      return current;
-    }
-    const double s = 0.55;
-    final double cx = prev.center.dx * (1 - s) + current.center.dx * s;
-    final double cy = prev.center.dy * (1 - s) + current.center.dy * s;
-    final double w = prev.width * (1 - s) + current.width * s;
-    final double h = prev.height * (1 - s) + current.height * s;
-    final Rect smoothed =
-        Rect.fromCenter(center: Offset(cx, cy), width: w, height: h);
-    _prevRegion = smoothed;
-    return smoothed;
-  }
-
   /// The voice line to speak for [guidance], or null when the instruction has
   /// not changed since the last announcement (prevents repeat spam).
   String? voiceLineFor(TextGuidance guidance) {
@@ -164,6 +167,14 @@ class TextGuidanceService {
         break;
       case GuidancePhase.moving:
         switch (guidance.direction!) {
+          case GuidanceDirection.dark:
+            key = 'dark';
+            line = 'The lighting is too low.';
+            break;
+          case GuidanceDirection.focus:
+            key = 'focus';
+            line = 'Hold the camera steady.';
+            break;
           case GuidanceDirection.closer:
             key = 'closer';
             line = 'Move closer to the text.';
@@ -212,6 +223,10 @@ class TextGuidanceService {
         return 'No text found. Slowly scan the area.';
       case GuidancePhase.moving:
         switch (guidance.direction!) {
+          case GuidanceDirection.dark:
+            return 'The lighting is too low.';
+          case GuidanceDirection.focus:
+            return 'Hold the camera steady.';
           case GuidanceDirection.closer:
             return 'Move closer to the text';
           case GuidanceDirection.farther:

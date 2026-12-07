@@ -84,14 +84,6 @@ List<String> _pump(
   return const <String>[];
 }
 
-/// Pull the meter value out of a spoken sentence
-/// ("Person detected, 2.4 meters ahead.").
-double _metersOf(String text) {
-  final RegExpMatch? match = RegExp(r'([0-9]+(?:\.[0-9]+)?) meters?')
-      .firstMatch(text);
-  return double.parse(match!.group(1)!);
-}
-
 void main() {
   group('scene announcer: one complete sentence per object', () {
     test('names the object, its side and its own distance', () {
@@ -99,7 +91,7 @@ void main() {
       final List<String> sentences = _settle(announcer, [
         _obj('chair', ObjectPosition.center, meters: 2.4),
       ]);
-      expect(sentences, ['Chair detected, 2.4 meters ahead.']);
+      expect(sentences, ['Chair detected, approximately 2.5 metres ahead.']);
     });
 
     test('omits the distance when depth has no valid reading', () {
@@ -138,9 +130,9 @@ void main() {
         _obj('table', ObjectPosition.right, meters: 1.0),
       ]);
       expect(sentences, [
-        'Person detected, 1 meter ahead.',
-        'Chair detected, 1 meter to your left.',
-        'Table detected, 1 meter to your right.',
+        'Person detected, approximately one metre ahead.',
+        'Chair detected, approximately one metre to your left.',
+        'Table detected, approximately one metre to your right.',
       ]);
     });
 
@@ -149,7 +141,7 @@ void main() {
       final List<String> sentences = _settle(announcer, [
         _obj('table', ObjectPosition.right, meters: 3.0),
       ]);
-      expect(sentences.single, 'Table detected, 3 meters to your right.');
+      expect(sentences.single, 'Table detected, approximately 3 metres to your right.');
     });
 
     test('a very close object keeps its small distance', () {
@@ -157,7 +149,7 @@ void main() {
       final List<String> sentences = _settle(announcer, [
         _obj('bottle', ObjectPosition.center, meters: 0.4),
       ]);
-      expect(sentences.single, 'Bottle detected, 0.4 meters ahead.');
+      expect(sentences.single, 'Bottle detected, approximately half a metre ahead.');
     });
   });
 
@@ -170,9 +162,9 @@ void main() {
         _obj('table', ObjectPosition.right, meters: 3.2),
       ]);
       expect(sentences, [
-        'Person detected, 1.8 meters ahead.',
-        'Chair detected, 2.4 meters to your left.',
-        'Table detected, 3.2 meters to your right.',
+        'Person detected, approximately 2 metres ahead.',
+        'Chair detected, approximately 2.5 metres to your left.',
+        'Table detected, approximately 3 metres to your right.',
       ]);
     });
 
@@ -183,9 +175,9 @@ void main() {
         _obj('person', ObjectPosition.center, meters: 1.8),
         _obj('table', ObjectPosition.right, meters: 3.2),
       ]);
-      expect(sentences[0], contains('1.8 meters'));
-      expect(sentences[1], contains('2.4 meters'));
-      expect(sentences[2], contains('3.2 meters'));
+      expect(sentences[0], contains('approximately 2 metres'));
+      expect(sentences[1], contains('approximately 2.5 metres'));
+      expect(sentences[2], contains('approximately 3 metres'));
     });
 
     test('directly ahead outranks the sides at the same distance', () {
@@ -241,7 +233,7 @@ void main() {
         _obj('chair', ObjectPosition.left, meters: 2.4),
       ]);
       expect(sentences.length, 1);
-      expect(sentences.single, 'Chair detected, 2.4 meters to your left.');
+      expect(sentences.single, 'Chair detected, approximately 2.5 metres to your left.');
     });
 
     test('a separate unknown obstacle remains eligible', () {
@@ -262,7 +254,7 @@ void main() {
             )!
             .sentences,
         [
-          'Chair detected, 2.4 meters to your left.',
+          'Chair detected, approximately 2.5 metres to your left.',
           "Be careful, there's a possible obstacle ahead.",
         ],
       );
@@ -301,7 +293,7 @@ void main() {
             include: (DetectedObject o) => o.className != 'person',
           )!
           .sentences;
-      expect(sentences, ['Chair detected, 2.4 meters to your left.']);
+      expect(sentences, ['Chair detected, approximately 2.5 metres to your left.']);
     });
   });
 
@@ -374,9 +366,7 @@ void main() {
         _obj('person', ObjectPosition.center, meters: 1.6),
       ]);
       expect(sentences.length, 1);
-      expect(sentences.single, startsWith('Person detected, '));
-      expect(sentences.single, endsWith('meters ahead.'));
-      expect(_metersOf(sentences.single), lessThan(2.1));
+      expect(sentences.single, 'Person detected, approximately one and a half metres ahead.');
 
       // And it does not repeat itself on the frames after that.
       for (int frame = 0; frame < 20; frame++) {
@@ -397,7 +387,7 @@ void main() {
             detections: [_obj('person', ObjectPosition.center, meters: 3.0)],
           )!
           .sentences;
-      expect(sentences, ['Person detected, 3 meters ahead.']);
+      expect(sentences, ['Person detected, approximately 3 metres ahead.']);
     });
 
     test('a new object is announced by itself', () {
@@ -416,7 +406,7 @@ void main() {
             ],
           )!
           .sentences;
-      expect(sentences, ['Table detected, 2.2 meters ahead.']);
+      expect(sentences, ['Table detected, approximately 2 metres ahead.']);
     });
 
     test('only the object that moved is re-announced', () {
@@ -536,9 +526,9 @@ void main() {
         _obj('table', ObjectPosition.right, meters: 3.2),
       ]);
       expect(nav.pendingSentences, [
-        'Person detected, 1.8 meters ahead.',
-        'Chair detected, 2.4 meters to your left.',
-        'Table detected, 3.2 meters to your right.',
+        'Person detected, approximately 2 metres ahead.',
+        'Chair detected, approximately 2.5 metres to your left.',
+        'Table detected, approximately 3 metres to your right.',
       ]);
       expect(nav.announcedObjects.length, 3);
     });
@@ -547,7 +537,7 @@ void main() {
       nav.decide(_clearPath(), [
         _obj('chair', ObjectPosition.center, meters: 2.4),
       ]);
-      expect(nav.pendingSentences, ['Chair detected, 2.4 meters ahead.']);
+      expect(nav.pendingSentences, ['Chair detected, approximately 2.5 metres ahead.']);
     });
 
     test('an empty frame does not claim a clear path', () {
@@ -580,7 +570,7 @@ void main() {
         ],
       );
       expect(nav.lastDecision, NavigationDecision.stop);
-      expect(nav.lastSpokenMessage, "Stop. There's a person directly ahead.");
+      expect(nav.lastSpokenMessage, "Stop. Person approximately half a metre ahead.");
       expect(nav.pendingSentences, isEmpty);
       expect(nav.announcementChanged, isFalse);
     });
@@ -606,7 +596,7 @@ void main() {
         _obj('chair', ObjectPosition.left, meters: 2.4),
       ]);
       expect(nav.pendingSentences, [
-        'Chair detected, 2.4 meters to your left.',
+        'Chair detected, approximately 2.5 metres to your left.',
       ]);
       nav.commitAnnouncement();
       expect(nav.announcementChanged, isFalse);
@@ -643,7 +633,7 @@ void main() {
         _obj('person', ObjectPosition.center, meters: 1.5),
       ]);
       expect(nav.announcementChanged, isTrue);
-      expect(nav.pendingSentences, ['Person detected, 1.5 meters ahead.']);
+      expect(nav.pendingSentences, ['Person detected, approximately one and a half metres ahead.']);
     });
 
     test('the category filter applies to every announced object', () {
@@ -652,7 +642,7 @@ void main() {
         _obj('person', ObjectPosition.center, meters: 1.8),
       ], includeObject: (DetectedObject o) => o.className != 'person');
       expect(nav.pendingSentences, [
-        'Chair detected, 2.4 meters to your left.',
+        'Chair detected, approximately 2.5 metres to your left.',
       ]);
     });
 

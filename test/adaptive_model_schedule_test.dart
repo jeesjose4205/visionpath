@@ -4,8 +4,9 @@ import 'package:visionpath/services/environment/adaptive_model_schedule.dart';
 void main() {
   test('slow work backs off optional models without stopping the detector', () {
     final schedule = AdaptiveModelSchedule();
+    final baseline = schedule.depthInterval;
     schedule.observeDetector(const Duration(milliseconds: 700));
-    expect(schedule.depthInterval, greaterThan(const Duration(seconds: 1)));
+    expect(schedule.depthInterval, greaterThan(baseline));
     expect(
       schedule.segmentationInterval,
       greaterThan(const Duration(seconds: 3)),

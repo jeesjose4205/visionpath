@@ -2,6 +2,7 @@ import 'detected_object.dart';
 
 /// High-level assessment of whether the user's walking path is obstructed.
 enum PathAnalysis {
+  unknown('UNKNOWN'),
   clear('CLEAR'),
   obstacleLeft('OBSTACLE_LEFT'),
   obstacleCenter('OBSTACLE_CENTER'),

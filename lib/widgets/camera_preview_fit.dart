@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
 
 /// Returns the [Size] of the camera frame as it is DISPLAYED in the current
 /// portrait UI.
@@ -43,13 +44,23 @@ Size displayPreviewSize(CameraController controller) {
 /// All transforms are derived from the actual camera configuration and are
 /// logged for on-device verification.
 class CameraPreviewFit extends StatelessWidget {
-  const CameraPreviewFit({super.key, required this.controller});
+  const CameraPreviewFit({
+    super.key,
+    required this.controller,
+    this.followOrientation = false,
+  });
 
   final CameraController controller;
+  final bool followOrientation;
 
   @override
   Widget build(BuildContext context) {
-    final size = displayPreviewSize(controller);
+    final portrait = displayPreviewSize(controller);
+    final orientation = controller.value.deviceOrientation;
+    final landscape =
+        orientation == DeviceOrientation.landscapeLeft ||
+        orientation == DeviceOrientation.landscapeRight;
+    final size = followOrientation && landscape ? portrait.flipped : portrait;
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -58,8 +69,12 @@ class CameraPreviewFit extends StatelessWidget {
         print('PREVIEW_AREA_SIZE: $area');
         print('PREVIEW_SENSOR_SIZE: ${controller.value.previewSize}');
         print('PREVIEW_DISPLAY_SIZE: $size');
-        print('PREVIEW_SENSOR_ORIENTATION: ${controller.description.sensorOrientation}');
-        print('PREVIEW_DEVICE_ORIENTATION: ${controller.value.deviceOrientation}');
+        print(
+          'PREVIEW_SENSOR_ORIENTATION: ${controller.description.sensorOrientation}',
+        );
+        print(
+          'PREVIEW_DEVICE_ORIENTATION: ${controller.value.deviceOrientation}',
+        );
         print('PREVIEW_ASPECT_RATIO: ${controller.value.aspectRatio}');
 
         if (size.width <= 0 ||

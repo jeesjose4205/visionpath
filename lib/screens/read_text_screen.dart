@@ -8,6 +8,10 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart'
+    show kTouchSlop, kDoubleTapTimeout, kDoubleTapSlop;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:provider/provider.dart';
 
 import '../models/app_settings.dart';
@@ -18,7 +22,6 @@ import '../services/ocr_service.dart';
 import '../services/settings_service.dart';
 import '../services/speech_capture_service.dart';
 import '../services/text_guidance_service.dart';
-import '../services/vibration_service.dart';
 import '../services/voice_command_controller.dart';
 import '../services/voice_service.dart';
 import '../services/web_speech_engine.dart';
@@ -55,12 +58,17 @@ enum _ReadPhase {
 }
 
 class ReadTextScreen extends StatefulWidget {
-  const ReadTextScreen({super.key, @visibleForTesting this.voiceCommand});
+  const ReadTextScreen({
+    super.key,
+    @visibleForTesting this.voiceCommand,
+    @visibleForTesting this.ocrService,
+  });
 
   /// Test seam: tests inject a scripted controller to drive hold/release
   /// callbacks without a real recognizer.
   @visibleForTesting
   final VoiceCommandController? voiceCommand;
+  final OcrService? ocrService;
 
   @override
   State<ReadTextScreen> createState() => _ReadTextScreenState();
@@ -68,7 +76,7 @@ class ReadTextScreen extends StatefulWidget {
 
 class _ReadTextScreenState extends State<ReadTextScreen>
     with SingleTickerProviderStateMixin {
-  final OcrService _ocr = OcrService();
+  late final OcrService _ocr = widget.ocrService ?? OcrService();
   final VoiceService _voice = VoiceService();
   final TextGuidanceService _guidance = TextGuidanceService();
 
@@ -79,6 +87,33 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   TextGuidance? _lastGuidance;
   String _statusDetail = 'Preparing camera...';
 
+  int _session = 0;
+  bool _started = false;
+  Future<void> _cameraTransition = Future.value();
+  void _openCamera() {
+    final session = _session;
+    _cameraTransition = _cameraTransition.then((_) async {
+      if (!mounted || !_started || session != _session) return;
+      try {
+        await _startCamera();
+      } on CameraException catch (error) {
+        if (mounted && session == _session) {
+          setState(() {
+            _cameraFailed = true;
+            _statusDetail = error.description ?? 'Camera unavailable';
+          });
+        }
+      }
+    });
+  }
+
+  void _closeCamera() {
+    _cameraTransition = _cameraTransition.then((_) async {
+      await _cameraService?.stopImageStream();
+    });
+  }
+
+  static const _commandHelp = 'Say Stop, Continue, Read Again, or New Scan.';
   bool _busyFrame = false;
   bool _captureInProgress = false;
   bool _autoCaptureDone = false;
@@ -91,7 +126,6 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   DateTime? _lastGuidanceVoiceAt;
 
   bool _reading = false;
-  bool _stopReading = false;
 
   // Press-and-hold voice assistant. Available from the main screen even before
   // START READING, so currency commands need no active reading session.
@@ -223,13 +257,15 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   @override
   void dispose() {
     SettingsService.instance.removeListener(_applySettings);
-    _stopReading = true;
+    _session++;
+    _readingSession++;
+    _readingOffset = 0;
     _voice.stop();
     // The hold gesture must not outlive the screen, and neither may the
     // microphone it opened.
     _voiceCommand.dispose();
     _cameraService?.setOnFrameAvailable((_) {});
-    unawaited(_cameraService?.stopImageStream() ?? Future<void>.value());
+    _closeCamera();
     unawaited(_ocr.close());
     _introController.dispose();
     super.dispose();
@@ -243,7 +279,19 @@ class _ReadTextScreenState extends State<ReadTextScreen>
     final cs = _cameraService;
     if (cs == null || !mounted) return;
     print('READ_TEXT_CAMERA_INIT_START');
-    final bool ok = await cs.startImageStream();
+    final session = _session;
+    final bool ok =
+        await cs.startDocumentStream() || await cs.startImageStream();
+    if (!mounted || session != _session) return;
+    if (ok && cs.controller != null) {
+      try {
+        await cs.controller!.setFocusMode(FocusMode.auto);
+      } on CameraException {}
+      try {
+        await cs.controller?.setExposureMode(ExposureMode.auto);
+      } on CameraException {}
+    }
+    if (session != _session) return;
     if (!mounted) return;
     print('READ_TEXT_CAMERA_INIT_RESULT: $ok');
     setState(() {
@@ -261,10 +309,23 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   // GUIDANCE LOOP
   // ------------------------------------------------------------
 
+  int _readRotation(CameraService camera) {
+    final deviceTurns = switch (camera.controller?.value.deviceOrientation) {
+      DeviceOrientation.landscapeLeft => 1,
+      DeviceOrientation.portraitDown => 2,
+      DeviceOrientation.landscapeRight => 3,
+      _ => 0,
+    };
+    return (camera.imageRotationQuarterTurns - deviceTurns) % 4;
+  }
+
   void _onFrame(CameraImage image) {
     // Analysis only runs once the introductory card has been dismissed via
     // START READING (the live camera stays covered until then).
-    if (_showIntroCard) return;
+    if (_showIntroCard ||
+        !_started ||
+        ModalRoute.of(context)?.isCurrent == false)
+      return;
     if (_busyFrame) return;
     if (_captureInProgress) return;
     if (_phase == _ReadPhase.capturing ||
@@ -279,11 +340,9 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   Future<void> _analyzeFrame(CameraImage image) async {
     final cs = _cameraService;
     if (cs == null) return;
+    final session = _session;
     try {
-      final converted = _ocr.convertFrameToPortraitRgba(
-        image,
-        cs.imageRotationQuarterTurns,
-      );
+      final converted = _ocr.guidanceFrame(image, _readRotation(cs));
       if (converted == null) return;
 
       final OcrResult? ocr = await _ocr.recognizeRgba(
@@ -291,11 +350,30 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         converted.width,
         converted.height,
       );
-      if (!mounted || ocr == null) return;
+      if (!mounted ||
+          session != _session ||
+          _captureInProgress ||
+          _phase == _ReadPhase.result ||
+          ocr == null)
+        return;
 
-      final guidance = _guidance.analyze([
-        for (final b in ocr.blocks) b.region,
-      ]);
+      final region =
+          _unionBlocks(ocr.blocks) ?? const Rect.fromLTRB(.15, .15, .85, .85);
+      final quality = OcrService.frameQuality(
+        converted.rgba,
+        converted.width,
+        converted.height,
+        region,
+      );
+      final guidance = _guidance.analyze(
+        [for (final b in ocr.blocks) b.region],
+        imageSize: Size(
+          converted.width.toDouble(),
+          converted.height.toDouble(),
+        ),
+        dark: quality.dark,
+        blurred: quality.blurred,
+      );
       if (!mounted) return;
 
       setState(() {
@@ -305,19 +383,11 @@ class _ReadTextScreenState extends State<ReadTextScreen>
             ? 'No text found. Slowly scan the area.'
             : _guidance.detailFor(guidance);
       });
-      _announceGuidance(guidance);
+      if (guidance.phase != GuidancePhase.ready) _announceGuidance(guidance);
 
-      // Auto-capture once the frame is stable (assisted mode only).
-      //
-      // Automatic Text Reading is the setting that owns this behaviour. It is
-      // deliberately NOT the same thing as voice being on: the user may still
-      // want spoken position guidance and manual capture only. Manual capture
-      // ([_capture] from the button) is never blocked by this.
       if (guidance.phase == GuidancePhase.ready &&
-          SettingsService.instance.readTextAutoRead &&
-          _voiceEnabled &&
-          !_autoCaptureDone) {
-        _autoCaptureDone = true;
+          !_autoCaptureDone &&
+          !_voiceCommand.isHolding) {
         await _capture();
       }
     } catch (e, st) {
@@ -340,7 +410,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   }
 
   void _announceGuidance(TextGuidance guidance) {
-    if (!_voiceEnabled) return;
+    if (!_voiceEnabled || _voice.isSpeaking || _voiceCommand.isHolding) return;
     if (!SettingsService.instance.textPositionGuidance) return;
     final now = DateTime.now();
     if (_lastGuidanceVoiceAt != null &&
@@ -350,7 +420,11 @@ class _ReadTextScreenState extends State<ReadTextScreen>
     final String? line = _guidance.voiceLineFor(guidance);
     if (line == null) return;
     _lastGuidanceVoiceAt = now;
-    _voice.speak(line);
+    _voice.enqueueSpeech(
+      line,
+      semanticKey: 'text-guidance',
+      expiresAt: now.add(const Duration(seconds: 1)),
+    );
   }
 
   // ------------------------------------------------------------
@@ -358,12 +432,21 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   // ------------------------------------------------------------
 
   Future<void> _capture() async {
-    if (_captureInProgress) return;
+    if (_captureInProgress || _phase == _ReadPhase.result || !_started) return;
+    final session = _session;
     final cs = _cameraService;
-    if (cs == null || cs.controller == null) return;
+    if (cs == null) return;
 
     _captureInProgress = true;
-    _voice.stop();
+    _voice.removePendingSpeech('text-guidance');
+    if (_phase == _ReadPhase.ready &&
+        SettingsService.instance.textPositionGuidance &&
+        !_voiceCommand.isHolding) {
+      _voice.enqueueSpeech(
+        'Text is correctly positioned. Capturing automatically.',
+        semanticKey: 'text-capture',
+      );
+    }
     if (mounted) {
       setState(() {
         _phase = _ReadPhase.capturing;
@@ -372,19 +455,21 @@ class _ReadTextScreenState extends State<ReadTextScreen>
     }
 
     String? path;
+    final latest = cs.latestImage;
     try {
+      await cs.stopImageStream();
+      if (!mounted || session != _session) return;
       try {
-        final XFile file = await cs.controller!.takePicture();
+        final XFile file = await cs.captureDocument();
         path = file.path;
         print('CAPTURE_TAKEPICTURE_OK: $path');
       } catch (e) {
         print('CAPTURE_TAKEPICTURE_FAILED: $e');
         // Fallback: use the latest live frame converted to a PNG file.
-        final CameraImage? latest = cs.latestImage;
         if (latest != null) {
           final converted = _ocr.convertFrameToPortraitRgba(
             latest,
-            cs.imageRotationQuarterTurns,
+            _readRotation(cs),
           );
           if (converted != null) {
             path = await _writeFramePng(
@@ -397,7 +482,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       }
 
       if (path == null) {
-        if (mounted) {
+        if (mounted && session == _session) {
           setState(() {
             _phase = _ReadPhase.error;
             _statusDetail = 'Capture failed. Please try again.';
@@ -406,7 +491,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         return;
       }
 
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         _phase = _ReadPhase.processing;
         _capturePath = path;
@@ -416,7 +501,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       // The script was applied in [_applySettings], which covers both the live
       // frame path and this one.
       final OcrResult result = await _ocr.recognizePath(path);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
 
       if (result.hasText) {
         _result = result;
@@ -426,25 +511,22 @@ class _ReadTextScreenState extends State<ReadTextScreen>
           _phase = _ReadPhase.result;
           _statusDetail = 'Recognized ${result.charCount} characters';
         });
-        if (_voiceEnabled) {
-          unawaited(_startReadAloud());
-        }
+        _voice.stop();
+        _readingOffset = 0;
+        if (_voiceEnabled) unawaited(_startReadAloud());
       } else {
-        _autoCaptureDone = true;
-        if (mounted) {
+        _autoCaptureDone = false;
+        if (mounted && session == _session) {
           setState(() {
             _phase = _ReadPhase.error;
             _statusDetail = 'No text found in this picture. Try again.';
           });
         }
-        if (_voiceEnabled) {
-          _voice.speak('No text found. Try again.');
-        }
       }
     } catch (e, st) {
       print('CAPTURE_ERROR: $e');
       print('CAPTURE_STACK: $st');
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() {
           _phase = _ReadPhase.error;
           _statusDetail = 'Capture failed. Please try again.';
@@ -452,6 +534,16 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       }
     } finally {
       _captureInProgress = false;
+      if (mounted && session == _session && _phase == _ReadPhase.error) {
+        _autoCaptureDone = false;
+        _guidance.reset();
+        _capturePath = null;
+        _openCamera();
+        _voice.enqueueSpeech(
+          'Could not read the picture. Hold steady and try again.',
+          semanticKey: 'text-guidance',
+        );
+      }
     }
   }
 
@@ -504,102 +596,102 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   // READ ALOUD
   // ------------------------------------------------------------
 
-  Future<void> _startReadAloud() async {
-    final text = (_result?.text ?? '').trim();
-    if (text.isEmpty || _reading) return;
+  int _readingOffset = 0;
+  int _readingSession = 0;
+
+  Future<void> _startReadAloud({bool restart = false}) async {
+    final text = _result?.text ?? '';
+    if (restart) {
+      _stopReadAloud();
+      _readingOffset = 0;
+    }
+    if (_reading || _readingOffset >= text.length || _voiceCommand.isHolding)
+      return;
+    final session = ++_readingSession;
     setState(() {
       _reading = true;
-      _stopReading = false;
       _statusDetail = 'Reading aloud...';
     });
-
-    final chunks = _chunkText(text);
-    // Reading Speed applies to OCR read-aloud only. It is passed as a
-    // per-reading override, so changing it cannot alter the global Speech Rate
-    // that navigation and object announcements use.
-    final double readingRate = switch (SettingsService.instance.readingSpeed) {
-      SpeechRate.slow => 0.35,
-      SpeechRate.normal => 0.5,
-      SpeechRate.fast => 0.75,
+    final rate = switch (SettingsService.instance.readingSpeed) {
+      SpeechRate.slow => .35,
+      SpeechRate.normal => .5,
+      SpeechRate.fast => .75,
     };
-    await _voice.speakAllText(
-      chunks,
-      speechRateOverride: readingRate,
-      onDone: () {
-        if (!mounted) return;
+    try {
+      await _voice.readDocument(text, _readingOffset, rate, (offset) {
+        if (session == _readingSession && offset > _readingOffset)
+          _readingOffset = offset;
+      });
+    } finally {
+      if (mounted && session == _readingSession) {
         setState(() {
           _reading = false;
-          _statusDetail = 'Recognized ${_result?.charCount ?? 0} characters';
+          _statusDetail = 'Recognized ${text.length} characters';
         });
-        if (_stopReading) return;
-        if (SettingsService.instance.vibrateMode) {
-          VibrationService.instance.vibrateOnce();
-        } else if (_voiceEnabled) {
-          _voice.speak('End of text.');
-        }
-      },
-    );
+      }
+    }
   }
 
   void _stopReadAloud() {
-    _stopReading = true;
+    _readingSession++;
     _voice.stop();
-    setState(() {
-      _reading = false;
-    });
-  }
-
-  /// Splits long text into natural chunks (paragraph then sentence) capped at
-  /// ~220 characters so TTS stays responsive and no chunk is endless.
-  List<String> _chunkText(String text) {
-    final paragraphs = text
-        .split(RegExp(r'\n+'))
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (paragraphs.length == 1 && paragraphs.first.length <= 220) {
-      return [paragraphs.first];
-    }
-
-    const maxLen = 220;
-    final chunks = <String>[];
-    for (final para in paragraphs) {
-      if (para.length <= maxLen) {
-        chunks.add(para);
-        continue;
-      }
-      final sentences = para
-          .split(RegExp(r'(?<=[.!?])\s+'))
-          .where((s) => s.isNotEmpty);
-      final buffer = StringBuffer();
-      for (final sentence in sentences) {
-        if (buffer.isNotEmpty && buffer.length + sentence.length + 1 > maxLen) {
-          chunks.add(buffer.toString().trim());
-          buffer.clear();
-        }
-        if (buffer.isNotEmpty) buffer.write(' ');
-        buffer.write(sentence);
-      }
-      if (buffer.isNotEmpty) chunks.add(buffer.toString().trim());
-    }
-    return chunks;
+    if (_reading) setState(() => _reading = false);
   }
 
   // ------------------------------------------------------------
   // ACTIONS
   // ------------------------------------------------------------
 
+  final _introPointers = <int>{};
+  PointerDownEvent? _introDown;
+  PointerUpEvent? _firstTap;
+
+  void _introPointerDown(PointerDownEvent event) {
+    if (!_showIntroCard || _started) return;
+    _introPointers.add(event.pointer);
+    _introDown = _introPointers.length == 1 ? event : null;
+    if (_introDown == null) _firstTap = null;
+  }
+
+  void _introPointerUp(PointerUpEvent event) {
+    _introPointers.remove(event.pointer);
+    final down = _introDown;
+    _introDown = null;
+    if (down == null ||
+        down.pointer != event.pointer ||
+        event.timeStamp - down.timeStamp > kDoubleTapTimeout ||
+        (event.position - down.position).distance > kTouchSlop) {
+      _firstTap = null;
+      return;
+    }
+    final first = _firstTap;
+    _firstTap = event;
+    if (first != null &&
+        event.timeStamp - first.timeStamp <= kDoubleTapTimeout &&
+        (event.position - first.position).distance <= kDoubleTapSlop) {
+      _firstTap = null;
+      _startReading();
+    }
+  }
+
   void _startReading() {
     // Gateway to the live session: open the camera, then the intro card
     // fades away and the existing guidance loop takes over from the next
     // video frame.
-    if (!_showIntroCard) return;
-    unawaited(_startCamera());
+    if (!_showIntroCard || _started) return;
+    _started = true;
+    _voice.stop();
+    _session++;
+    _openCamera();
     _dismissIntroCard();
   }
 
-  void _newScan() {
-    _stopReading = true;
+  void _newScan({bool live = false}) {
+    _session++;
+    _started = live;
+    _lastGuidanceVoiceAt = null;
+    _readingSession++;
+    _readingOffset = 0;
     _voice.stop();
     _guidance.reset();
     _autoCaptureDone = false;
@@ -612,10 +704,14 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       _lastGuidance = null;
       _statusDetail = 'Look for text to scan';
     });
+    if (live) {
+      _openCamera();
+      return;
+    }
     // Return to the introductory card so the START / READ cycle can repeat.
     // The camera stays off while the intro card is shown; START READING
     // re-opens it.
-    unawaited(_cameraService?.stopImageStream() ?? Future<void>.value());
+    _closeCamera();
     _presentIntroCard();
   }
 
@@ -793,67 +889,90 @@ class _ReadTextScreenState extends State<ReadTextScreen>
 
         child: Scaffold(
           backgroundColor: const Color(0xFFF8FAFD),
-          body: _buildVoiceActivationArea(
-            SafeArea(
-              child: Column(
-                children: [
-                  _buildHeader(compact),
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(compact),
 
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        compact ? 14 : 18,
-                        8,
-                        compact ? 14 : 18,
-                        compact ? 10 : 16,
-                      ),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            flex: 6,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(22),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (_showIntroCard)
-                                    ExcludeSemantics(
-                                      child: _buildMedia(compact),
-                                    )
-                                  else
-                                    Semantics(
-                                      container: true,
-                                      label: 'Read Text camera',
-                                      child: _buildMedia(compact),
-                                    ),
-                                  if (_showIntroCard)
-                                    _ReadIntroTitleCard(
-                                      animation: _introController,
-                                    ),
-                                ],
+                Expanded(
+                  child: _buildVoiceActivationArea(
+                    Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _introPointerDown,
+                      onPointerUp: _introPointerUp,
+                      onPointerMove: (e) {
+                        if (_introDown != null &&
+                            (e.position - _introDown!.position).distance >
+                                kTouchSlop)
+                          _introDown = null;
+                      },
+                      onPointerCancel: (e) {
+                        _introPointers.remove(e.pointer);
+                        _introDown = null;
+                        _firstTap = null;
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 14 : 18,
+                          8,
+                          compact ? 14 : 18,
+                          compact ? 10 : 16,
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (_showIntroCard)
+                                      ExcludeSemantics(
+                                        child: _buildMedia(compact),
+                                      )
+                                    else
+                                      Semantics(
+                                        container: true,
+                                        label: 'Read Text camera',
+                                        child: _buildMedia(compact),
+                                      ),
+                                    if (_showIntroCard)
+                                      _ReadIntroTitleCard(
+                                        animation: _introController,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildStatusCard(compact),
+                            _buildStatusCard(compact),
 
-                          SizedBox(height: compact ? 8 : 12),
+                            SizedBox(height: compact ? 8 : 12),
 
-                          _buildNextActionCard(compact),
+                            if (_phase == _ReadPhase.result)
+                              Expanded(
+                                flex: 8,
+                                child: _buildResultCard(compact),
+                              )
+                            else ...[
+                              _buildNextActionCard(compact),
 
-                          SizedBox(height: compact ? 8 : 12),
+                              SizedBox(height: compact ? 8 : 12),
 
-                          _buildPrimaryArea(compact),
+                              _buildPrimaryArea(compact),
+                            ],
 
-                          _speechWebViewHost(),
-                        ],
+                            _speechWebViewHost(),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -870,15 +989,30 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   // started.
 
   Widget _buildVoiceActivationArea(Widget readText) {
-    return PressAndHoldVoiceRegion(
-      controller: _voiceCommand,
-      enabled: true,
-      child: Stack(
-        children: <Widget>[
-          readText,
-          // Above everything, transparent, purely decorative.
-          Positioned.fill(child: VoiceSearchOverlay(controller: _voiceCommand)),
-        ],
+    return Semantics(
+      customSemanticsActions: _phase == _ReadPhase.result
+          ? {
+              const CustomSemanticsAction(label: 'Read text'): () {
+                unawaited(_startReadAloud(restart: true));
+              },
+              const CustomSemanticsAction(label: 'New scan'): () =>
+                  _newScan(live: true),
+            }
+          : null,
+      child: PressAndHoldVoiceRegion(
+        controller: _voiceCommand,
+        enabled: true,
+        canBeginHold: () => !_captureInProgress,
+        onBeginHold: _stopReadAloud,
+        child: Stack(
+          children: <Widget>[
+            readText,
+            // Above everything, transparent, purely decorative.
+            Positioned.fill(
+              child: VoiceSearchOverlay(controller: _voiceCommand),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -887,14 +1021,54 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   /// main screen, before any reading session exists; this screen owns no other
   /// voice commands, so anything else is left alone.
   void _onVoiceCommand(String transcript) {
+    if (_phase == _ReadPhase.result) {
+      final command = transcript
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z ]'), '')
+          .trim()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      if (const {
+        'read text',
+        'read aloud',
+        'read the text',
+        'read it',
+        'read this',
+        'read again',
+        'restart reading',
+        'read from the beginning',
+      }.contains(command)) {
+        unawaited(_startReadAloud(restart: true));
+      } else if (const {
+        'stop',
+        'stop reading',
+        'pause reading',
+      }.contains(command)) {
+        _stopReadAloud();
+      } else if (const {
+        'continue',
+        'continue reading',
+        'resume',
+      }.contains(command)) {
+        unawaited(_startReadAloud());
+      } else if (const {
+        'new scan',
+        'scan again',
+        'start a new scan',
+        'scan another document',
+        'scan new text',
+      }.contains(command)) {
+        _newScan(live: true);
+      } else {
+        _voice.enqueueSpeech(_commandHelp);
+      }
+      return;
+    }
     if (isClothingCommand(transcript)) {
       unawaited(_openCurrencyRecognition(clothing: true));
       return;
     }
     if (CurrencyCommandParser.matches(transcript)) {
-      unawaited(
-        _openCurrencyRecognition(),
-      );
+      unawaited(_openCurrencyRecognition());
     }
   }
 
@@ -902,6 +1076,8 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   void _onVoiceCommandFailure(VoiceCommandFailure failure) {
     final String message = VoiceCommandController.isPermissionProblem(failure)
         ? VoiceCommandController.permissionDeniedMessage
+        : _phase == _ReadPhase.result
+        ? _commandHelp
         : VoiceCommandController.nothingHeardMessage;
     _voice.enqueueSpeech(message);
   }
@@ -913,15 +1089,16 @@ class _ReadTextScreenState extends State<ReadTextScreen>
   /// frame callback and the image stream the currency screen then takes over.
   /// The assistant's own listening session is closed before the handover so
   /// the currency screen starts with a free microphone.
-  Future<void> _openCurrencyRecognition({
-    bool clothing = false,
-  }) async {
+  Future<void> _openCurrencyRecognition({bool clothing = false}) async {
     if (_currencyOpening) return;
     _currencyOpening = true;
     try {
       await _voiceCommand.cancel();
       _voice.stop();
-      if (!_showIntroCard) _newScan();
+      if (!_showIntroCard) {
+        _newScan();
+        await _cameraTransition;
+      }
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -931,6 +1108,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
         ),
       );
     } finally {
+      if (mounted) _cameraService?.setOnFrameAvailable(_onFrame);
       _currencyOpening = false;
     }
   }
@@ -1125,6 +1303,7 @@ class _ReadTextScreenState extends State<ReadTextScreen>
       return OcrResultCard(text: '', charCount: 0, isReading: false);
     }
     return OcrResultCard(
+      expanded: true,
       text: _result!.text,
       charCount: _result!.charCount,
       isReading: _reading,

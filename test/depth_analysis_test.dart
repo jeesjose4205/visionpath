@@ -1056,7 +1056,7 @@ void main() {
       [chair],
     );
     expect(nav.lastDecision, NavigationDecision.right);
-    expect(nav.lastSpokenMessage, 'Chair detected, 2.4 meters to your left.');
+    expect(nav.lastSpokenMessage, 'Chair detected, approximately 2.5 metres to your left.');
   });
 
   test('navigation voice without distance keeps the existing message', () {

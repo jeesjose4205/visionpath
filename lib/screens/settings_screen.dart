@@ -147,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
                             title: 'Read Text',
                             subtitle: 'OCR and reading preferences',
                             semanticLabel: 'Read Text settings',
-                            status: s.readTextAutoRead ? 'Auto' : 'Manual',
+                            status: 'Auto capture',
                             target: ReadTextSettingsScreen(),
                           ),
                           _SettingRow(
